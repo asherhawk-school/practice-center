@@ -1,5 +1,5 @@
 /* Going online without a server. Browsers meet on a free public message relay (HiveMQ's MQTT broker), which only
-   passes messages along. Two things use it, and nothing connects until you use one of them:
+   passes messages along. Three things use it, and nothing connects until you use one of them:
 
    Accounts   Your progress is packed, encrypted with a key made from your password and left on the relay under a
               name made from your username. Another device that knows both can fetch it. The password never leaves
@@ -7,6 +7,8 @@
    Rooms      Lantern Lane: who is in which room, and each player's room layout. Every message is signed with the
               player's own key and their id is that key's fingerprint, so nobody can pose as someone else or
               overwrite their room. Everything that arrives is checked before it is drawn.
+
+   Standings  club.js: the admin's signed changes to members and elo, fetched when someone opens Standings.
 
    The relay is public and can lose or be fed anything: signed-in devices put a lost or damaged copy back. */
 (() => {
@@ -291,7 +293,8 @@
     G.PCRooms = makeRooms({ relay: liveRelay(), data, check });
     return;
   }
-  const account = G.PCAccount = makeAccount({ relay: liveRelay(), data, kv });
+  const relay = G.PCOnline.relay = liveRelay();   // one connection for the account and the standings (club.js)
+  const account = G.PCAccount = makeAccount({ relay, data, kv });
   addEventListener("pc-save", () => account.touched());
   addEventListener("storage", (e) => { if (e.key?.startsWith("pcs.") && e.key !== KEY) account.touched(); else if (e.key === KEY) location.reload(); });
   document.addEventListener("visibilitychange", () => { if (document.hidden) account.flush(); });

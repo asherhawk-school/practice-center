@@ -4,7 +4,7 @@
 (() => {
 "use strict";
 /* ---------------- constants ---------------- */
-const TAB_ORDER = ["home","courses","exams","activities","quests","cards","achievements","earn","lane","account"];
+const TAB_ORDER = ["home","standings","courses","exams","activities","quests","cards","achievements","earn","lane","account","admin"];
 const STUDY_TABS = ["courses","exams"], PLAY_TABS = ["quests","cards","achievements","earn"];
 const STUDY_ACTIVITIES = ["study","code","convert"];
 /* Standalone pages from static/activities/, shown in an iframe. */
@@ -48,6 +48,7 @@ let raf = 0;
 const RENDER = {
   courses: v=>window.PCCoursesView?.render(v), exams: v=>window.PCExamsView?.render(v), quests: renderQuests, cards: renderCards,
   achievements: renderAchievements, earn: renderEarn, account: renderAccount, activities: renderActivities, lane: renderLane,
+  standings: v=>window.PCStandingsView?.render(v), admin: v=>window.PCAdminView?.render(v),
 };
 function render(){ cancelAnimationFrame(raf); raf = requestAnimationFrame(doRender); }
 function doRender(){
@@ -553,7 +554,7 @@ document.addEventListener("click", e=>{
     if (S.tab === "home") scrollTo({top:0, behavior:reduced ? "auto" : "smooth"}); else switchTab("home");
     return;
   }
-  if (t.dataset.goto){ closeNavMenus(); return switchTab(t.dataset.goto); }
+  if (t.dataset.goto){ e.preventDefault(); closeNavMenus(); return switchTab(t.dataset.goto); }
   if (t.dataset.activity) return pickActivity(t.dataset.activity);
   if (t.classList.contains("tab")) return NAV_MENUS[t.dataset.tab] ? navTabClick(t.dataset.tab) : switchTab(t.dataset.tab);
 });
