@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>(function(){var r=document.documentElement,v=new URLSearchParams(location.search).get("view");try{var t=localStorage.getItem("pc.theme");if(t==="light"||t==="dark")r.dataset.theme=t}catch(e){}if(v&&v!=="home")return;r.dataset.homeIntro="pending";setTimeout(function(){if(!window.PCHomeIntro&&r.dataset.homeIntro==="pending")r.removeAttribute("data-home-intro")},2500)})()</script>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Practice Center</title>
+<meta name="description" content="AP courses, timed practice exams, a focus timer and study tools. Everything runs in your browser.">
+<link rel="icon" type="image/png" href="static/img/favicon.png">
+<meta name="theme-color" content="#15171A">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=swap">
+<link rel="stylesheet" href="static/vendor/gridstack.min.css">
+<link rel="stylesheet" href="static/courses.css">
+<link rel="stylesheet" href="static/site.css">
+<link rel="stylesheet" href="static/exams.css">
+<link rel="stylesheet" href="static/mobile.css">
+</head>
+<body>
+<div class="ambient" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+<div class="specks" aria-hidden="true"></div>
+
+<header class="top">
+  <div class="wrap">
+    <div class="top-row">
+      <a class="brand" href="./" title="Practice Center home" data-home>
+        <img class="brand-logo brand-logo-red" data-brand="light" src="static/img/pc-logo.png" alt="" width="40" height="40">
+        <img class="brand-logo brand-logo-white" data-brand="dark" src="static/img/pc-logo-light.png" alt="Practice Center" width="40" height="40">
+        <div><h1 id="brandTitle" aria-label="Practice Center">Practice Center</h1><small>Season 2026–27</small></div>
+      </a>
+      <button class="signbtn mag" id="authBtn" type="button" data-goto="account">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+        <span id="authLabel">Account</span>
+      </button>
+      <button class="iconbtn mag" id="themeBtn" type="button" aria-label="Switch light or dark theme" title="Switch theme">
+        <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+        <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.2M12 19.8V22M2 12h2.2M19.8 12H22M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/></svg>
+      </button>
+    </div>
+    <div class="tabs-row">
+    <nav class="tabs" id="tabs" role="tablist">
+      <button class="tab" role="tab" data-tab="home" aria-selected="true">Home</button>
+      <button class="tab" id="tabStudy" role="tab" data-tab="study" aria-selected="false" aria-haspopup="true" aria-expanded="false" aria-controls="studyMenu">Study<svg class="act-chev" viewBox="0 0 12 8" aria-hidden="true"><path d="M1.5 1.75 6 6.25l4.5-4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="tab" id="tabPlay" role="tab" data-tab="play" aria-selected="false" aria-haspopup="true" aria-expanded="false" aria-controls="playMenu">Play<svg class="act-chev" viewBox="0 0 12 8" aria-hidden="true"><path d="M1.5 1.75 6 6.25l4.5-4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="tab" id="tabLane" role="tab" data-tab="lane" aria-selected="false">Lantern Lane</button>
+      <span class="tab-ink" id="tabInk"></span>
+    </nav>
+    <button class="coinpill" id="coinPill" type="button" data-goto="earn" title="Your coins · ways to earn"><i aria-hidden="true"></i><b id="coinAmt">0</b><svg class="coin-ico" viewBox="0 0 20 22" aria-hidden="true" shape-rendering="crispEdges"><g class="cf cf1"><path fill="#fff000" d="M4 0h12v2h-12zM2 2h2v2h-2zM0 4h2v2h-2zM14 6h2v2h-2zM14 8h2v2h-2zM14 10h2v2h-2zM14 12h2v2h-2zM14 14h2v2h-2zM6 16h8v2h-8z"/><path fill="#ffd800" d="M4 2h14v2h-14zM2 4h4v2h-4zM14 4h6v2h-6zM0 6h4v2h-4zM10 6h4v2h-4zM16 6h4v2h-4zM0 8h4v2h-4zM8 8h6v2h-6zM16 8h4v2h-4zM0 10h4v2h-4zM6 10h8v2h-8zM16 10h4v2h-4zM0 12h4v2h-4zM6 12h8v2h-8zM16 12h4v2h-4zM0 14h4v2h-4zM6 14h8v2h-8zM16 14h4v2h-4zM0 16h6v2h-6zM14 16h4v2h-4zM2 18h14v2h-14z"/><path fill="#fff" d="M6 4h2v2h-2zM4 6h6v2h-6zM6 8h2v2h-2z"/><path fill="#ffae00" d="M8 4h6v2h-6zM4 8h2v2h-2zM4 10h2v2h-2zM4 12h2v2h-2zM4 14h2v2h-2zM18 16h2v2h-2zM16 18h2v2h-2zM4 20h12v2h-12z"/></g><g class="cf cf2"><path fill="#fff000" d="M5 0h10v2h-10zM3 2h2v2h-2zM1 4h2v2h-2zM13 6h2v2h-2zM13 8h2v2h-2zM13 10h2v2h-2zM13 12h2v2h-2zM13 14h2v2h-2zM7 16h6v2h-6z"/><path fill="#ffd800" d="M5 2h12v2h-12zM3 4h4v2h-4zM13 4h6v2h-6zM1 6h4v2h-4zM7 6h6v2h-6zM15 6h4v2h-4zM1 8h4v2h-4zM7 8h6v2h-6zM15 8h4v2h-4zM1 10h4v2h-4zM7 10h6v2h-6zM15 10h4v2h-4zM1 12h4v2h-4zM7 12h6v2h-6zM15 12h4v2h-4zM1 14h4v2h-4zM7 14h6v2h-6zM15 14h4v2h-4zM1 16h6v2h-6zM13 16h4v2h-4zM3 18h12v2h-12z"/><path fill="#fff" d="M5 6h2v2h-2z"/><path fill="#ffae00" d="M7 4h6v2h-6zM5 8h2v2h-2zM5 10h2v2h-2zM5 12h2v2h-2zM5 14h2v2h-2zM17 16h2v2h-2zM15 18h2v2h-2zM5 20h10v2h-10z"/></g><g class="cf cf3"><path fill="#fff000" d="M6 0h8v2h-8zM4 2h2v2h-2zM2 4h2v2h-2zM12 6h2v2h-2zM12 8h2v2h-2zM12 10h2v2h-2zM12 12h2v2h-2zM12 14h2v2h-2zM10 16h2v2h-2z"/><path fill="#ffd800" d="M6 2h10v2h-10zM4 4h6v2h-6zM12 4h6v2h-6zM2 6h6v2h-6zM10 6h2v2h-2zM14 6h4v2h-4zM2 8h6v2h-6zM10 8h2v2h-2zM14 8h4v2h-4zM2 10h6v2h-6zM10 10h2v2h-2zM14 10h4v2h-4zM2 12h6v2h-6zM10 12h2v2h-2zM14 12h4v2h-4zM2 14h6v2h-6zM10 14h2v2h-2zM14 14h4v2h-4zM2 16h8v2h-8zM12 16h4v2h-4zM4 18h10v2h-10z"/><path fill="#ffae00" d="M10 4h2v2h-2zM8 6h2v2h-2zM8 8h2v2h-2zM8 10h2v2h-2zM8 12h2v2h-2zM8 14h2v2h-2zM16 16h2v2h-2zM14 18h2v2h-2zM6 20h8v2h-8z"/></g><g class="cf cf4"><path fill="#fff000" d="M7 0h6v2h-6zM5 2h2v2h-2z"/><path fill="#ffd800" d="M7 2h8v2h-8zM5 4h6v2h-6zM13 4h2v2h-2zM5 6h6v2h-6zM13 6h2v2h-2zM5 8h6v2h-6zM13 8h2v2h-2zM5 10h6v2h-6zM13 10h2v2h-2zM5 12h6v2h-6zM13 12h2v2h-2zM5 14h6v2h-6zM13 14h2v2h-2zM5 16h6v2h-6zM13 16h2v2h-2zM5 18h10v2h-10z"/><path fill="#ffae00" d="M11 4h2v2h-2zM11 6h2v2h-2zM11 8h2v2h-2zM11 10h2v2h-2zM11 12h2v2h-2zM11 14h2v2h-2zM11 16h2v2h-2zM7 20h6v2h-6z"/></g><g class="cf cf5"><path fill="#fff000" d="M7 0h6v2h-6z"/><path fill="#ffd800" d="M7 2h6v2h-6zM7 4h6v2h-6zM7 6h6v2h-6zM7 8h6v2h-6zM7 10h6v2h-6zM7 12h6v2h-6zM7 14h6v2h-6zM7 16h6v2h-6zM7 18h6v2h-6z"/><path fill="#ffae00" d="M7 20h6v2h-6z"/></g><g class="cf cf6"><path fill="#fff000" d="M7 0h6v2h-6zM5 2h2v2h-2z"/><path fill="#ffd800" d="M7 2h8v2h-8zM5 4h2v2h-2zM9 4h6v2h-6zM5 6h2v2h-2zM9 6h6v2h-6zM5 8h2v2h-2zM9 8h6v2h-6zM5 10h2v2h-2zM9 10h6v2h-6zM5 12h2v2h-2zM9 12h6v2h-6zM5 14h2v2h-2zM9 14h6v2h-6zM5 16h2v2h-2zM9 16h6v2h-6zM5 18h8v2h-8z"/><path fill="#ffae00" d="M7 4h2v2h-2zM7 6h2v2h-2zM7 8h2v2h-2zM7 10h2v2h-2zM7 12h2v2h-2zM7 14h2v2h-2zM7 16h2v2h-2zM13 18h2v2h-2zM7 20h6v2h-6z"/></g><g class="cf cf7"><path fill="#fff000" d="M6 0h8v2h-8zM4 2h2v2h-2zM2 4h2v2h-2zM10 6h2v2h-2zM10 8h2v2h-2zM10 10h2v2h-2zM10 12h2v2h-2zM10 14h2v2h-2zM8 16h2v2h-2z"/><path fill="#ffd800" d="M6 2h10v2h-10zM4 4h4v2h-4zM10 4h8v2h-8zM2 6h4v2h-4zM8 6h2v2h-2zM12 6h6v2h-6zM2 8h4v2h-4zM8 8h2v2h-2zM12 8h6v2h-6zM2 10h4v2h-4zM8 10h2v2h-2zM12 10h6v2h-6zM2 12h4v2h-4zM8 12h2v2h-2zM12 12h6v2h-6zM2 14h4v2h-4zM8 14h2v2h-2zM12 14h6v2h-6zM2 16h6v2h-6zM10 16h6v2h-6zM4 18h10v2h-10z"/><path fill="#ffae00" d="M8 4h2v2h-2zM6 6h2v2h-2zM6 8h2v2h-2zM6 10h2v2h-2zM6 12h2v2h-2zM6 14h2v2h-2zM16 16h2v2h-2zM14 18h2v2h-2zM6 20h8v2h-8z"/></g><g class="cf cf8"><path fill="#fff000" d="M5 0h10v2h-10zM3 2h2v2h-2zM1 4h2v2h-2zM11 6h2v2h-2zM11 8h2v2h-2zM11 10h2v2h-2zM11 12h2v2h-2zM11 14h2v2h-2zM7 16h4v2h-4z"/><path fill="#ffd800" d="M5 2h12v2h-12zM3 4h4v2h-4zM11 4h8v2h-8zM1 6h4v2h-4zM7 6h4v2h-4zM13 6h6v2h-6zM1 8h4v2h-4zM7 8h4v2h-4zM13 8h6v2h-6zM1 10h4v2h-4zM7 10h4v2h-4zM13 10h6v2h-6zM1 12h4v2h-4zM7 12h4v2h-4zM13 12h6v2h-6zM1 14h4v2h-4zM7 14h4v2h-4zM13 14h6v2h-6zM1 16h6v2h-6zM11 16h6v2h-6zM3 18h12v2h-12z"/><path fill="#fff" d="M5 6h2v2h-2z"/><path fill="#ffae00" d="M7 4h4v2h-4zM5 8h2v2h-2zM5 10h2v2h-2zM5 12h2v2h-2zM5 14h2v2h-2zM17 16h2v2h-2zM15 18h2v2h-2zM5 20h10v2h-10z"/></g><path class="cs-glint" fill="#fff" d="M21 -3h2v2h-2zM19 -1h6v2h-6zM21 1h2v2h-2z"/><path class="cs-glint cs-glint2" fill="#fff" d="M-3 15h2v2h-2zM-5 17h2v2h-2zM-1 17h2v2h-2zM-3 19h2v2h-2z"/></svg></button>
+    </div>
+    <div class="actmenu" id="studyMenu" role="menu" aria-label="Study" hidden></div>
+    <div class="actmenu" id="playMenu" role="menu" aria-label="Play" hidden></div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="view on" id="v-home">
+    <div class="panel spot home-hero">
+      <div class="home-copy">
+        <h1 class="home-title">Welcome to <em>Practice Center</em></h1>
+        <p class="home-lede">AP courses, timed practice exams and a Study Room. Earn coins and cards for the work you put in.</p>
+        <div class="home-actions">
+          <button class="btn" type="button" data-goto="courses">Browse courses</button>
+          <button class="btn ghost" type="button" data-activity="study">Start studying</button>
+        </div>
+      </div>
+      <div class="home-crest" aria-hidden="true"></div>
+    </div>
+
+    <div class="home-split">
+      <div class="panel spot home-prose">
+        <h2 style="margin-top:0">About us</h2>
+        <p class="lead">Practice Center started in 2022 as a way to share practice tests and quizzes with other people at school.</p>
+        <p>For a while we were just a Google Classroom. Since 2025 we&rsquo;ve been an official club that keeps finding new ways to make studying more collaborative and effective.</p>
+      </div>
+      <aside class="panel spot home-mission" aria-label="Our mission">
+        <h3 class="mission-h">What we're here for</h3>
+        <ul class="mission">
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>Create a positive environment for studying</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>Make studying with others easier</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>Share verified study resources</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>Build good study habits for life</li>
+        </ul>
+      </aside>
+    </div>
+  </section>
+  <section class="view" id="v-courses"></section>
+  <section class="view" id="v-exams"></section>
+  <section class="view" id="v-quests"></section>
+  <section class="view" id="v-cards"></section>
+  <section class="view" id="v-achievements"></section>
+  <section class="view" id="v-earn"></section>
+  <section class="view" id="v-account"></section>
+  <section class="view" id="v-activities"></section>
+  <section class="view" id="v-lane"></section>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap foot-in">
+    <div class="foot-brand">
+      <img class="foot-logo foot-logo-red" data-brand="light" src="static/img/pc-logo.png" alt="" width="56" height="56">
+      <img class="foot-logo foot-logo-white" data-brand="dark" src="static/img/pc-logo-light.png" alt="" width="56" height="56">
+      <div>
+        <b>Practice Center</b>
+        <span>An in-school study club focused on an enhanced learning experience for our members.</span>
+      </div>
+    </div>
+    <div class="foot-links">
+      <a href="./" data-home>Home</a>
+      <a href="https://www.instagram.com/practicecenter/" target="_blank" rel="noopener">Instagram · @practicecenter</a>
+    </div>
+    <div class="foot-legal"><span>© 2026 Practice Center. All rights reserved.</span></div>
+  </div>
+</footer>
+
+<div class="scrim" id="scrim"></div>
+<div class="modal" id="modal" role="dialog" aria-modal="true"></div>
+<div class="toasts" id="toasts"></div>
+
+<script src="static/vendor/gridstack-all.js"></script>
+<script src="static/server/math.js"></script>
+<script src="static/server/fsrs.js"></script>
+<script src="static/server/server.js"></script>
+<script src="static/server/api.js"></script>
+<script src="static/online.js"></script>
+<script src="static/courses.js"></script>
+<script src="static/exams.js"></script>
+<script type="module" src="static/course-progress.js"></script>
+<script src="static/home-crest.js"></script>
+<script src="static/home-intro.js"></script>
+<script src="static/app.js"></script>
+</body>
+</html>

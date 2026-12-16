@@ -1,0 +1,3 @@
+quickjs-emscripten-core@0.32.0
+@jitl/quickjs-wasmfile-release-asyncify@0.32.0
+QuickJS: MIT (Fabrice Bellard, Charlie Gordon)

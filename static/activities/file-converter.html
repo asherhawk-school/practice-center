@@ -1,0 +1,1223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>File Converter · Practice Center</title>
+<link rel="icon" type="image/png" href="../img/favicon.png">
+<style>
+/* Standalone page inside the Activities iframe. Everything converts in this browser:
+   canvas for images, ffmpeg.wasm for audio/video, PDF.js for PDFs, plain JS for data and text.
+   Same look as the Java Sandbox: hairline rules, 5px corners, crest red as the only accent. */
+:root{
+  --bg:#15171A; --panel:#1D2024; --panel-2:#24282D;
+  --line:#2B2F35; --line-2:#3A3F47; --fg:#E7E9EC; --muted:#9AA2AC; --dim:#7D8691;
+  --accent:#d71f2b; --accent-text:#ff6b72; --accent-ink:#fff;
+  --ok:#3ecf8e; --warn:#f2c14e; --bad:#ff5d6c;
+  --f-body:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,Roboto,"Helvetica Neue",Arial,sans-serif;
+  --f-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+@media (prefers-color-scheme: light){ :root:not([data-theme="dark"]){
+  --bg:#FFFFFF; --panel:#FFFFFF; --panel-2:#F3F4F6;
+  --line:#E4E6E9; --line-2:#C9CDD3; --fg:#1C2024; --muted:#5F6873; --dim:#6E7781;
+  --accent:#c8141f; --accent-text:#a3101a; --accent-ink:#fff;
+  --ok:#056a41; --warn:#7c5704; --bad:#a51a32;
+  color-scheme:light;
+}}
+:root[data-theme="light"]{
+  --bg:#FFFFFF; --panel:#FFFFFF; --panel-2:#F3F4F6;
+  --line:#E4E6E9; --line-2:#C9CDD3; --fg:#1C2024; --muted:#5F6873; --dim:#6E7781;
+  --accent:#c8141f; --accent-text:#a3101a; --accent-ink:#fff;
+  --ok:#056a41; --warn:#7c5704; --bad:#a51a32;
+  color-scheme:light;
+}
+:root[data-theme="dark"]{ color-scheme:dark; }
+
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;color:var(--fg);background:var(--bg);font:14px/1.5 var(--f-body);
+  -webkit-font-smoothing:antialiased;display:flex;flex-direction:column;overflow:hidden}
+button,select,input{font:inherit;color:inherit}
+[hidden]{display:none !important}
+
+.top{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;padding:14px 16px 12px}
+.top h1{font:600 18px/1.2 var(--f-body);letter-spacing:-.01em;margin:0}
+.top .sub{color:var(--muted);font-size:13px;margin:2px 0 0}
+.top .grow{flex:1}
+.privacy{color:var(--muted);font-size:12.5px;display:flex;align-items:center;gap:6px}
+.privacy svg{color:var(--ok)}
+
+/* CloudConvert-like layout: a roomy header, full-width file rows, and an action bar pinned to the bottom */
+.top{padding:28px 40px 22px}
+.top h1{font-size:24px}
+.workspace{flex:1;min-height:0;display:flex;flex-direction:column;overflow:auto;padding:0 40px}
+#queuePane{flex:1;display:flex;flex-direction:column;border:0;background:none;border-radius:0;overflow:visible}
+#queue{flex:none;display:flex;flex-direction:column;gap:0;overflow:visible}
+.actionbar{flex:none;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 40px;
+  border-top:1px solid var(--line);background:var(--panel)}
+.actionbar .grow{flex:1}
+.actionbar .btn{min-height:36px;padding:6px 14px;display:inline-flex;align-items:center;gap:8px}
+.actionbar #convert{min-height:44px;padding:8px 24px;font-size:16px}
+.actionbar select{min-height:36px}
+.pane{display:flex;flex-direction:column;min-height:0;min-width:0;
+  border:1px solid var(--line);border-radius:5px;background:var(--panel);overflow:hidden}
+.pane-h{display:flex;align-items:center;gap:8px;padding:7px 8px 7px 12px;min-height:42px;
+  border-bottom:1px solid var(--line);flex:none}
+.pane-h .grow{flex:1}
+.pane-t{font:600 13px/1.3 var(--f-body);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pane-b{flex:1;min-height:0;overflow:auto}
+.pane-f{flex:none;border-top:1px solid var(--line);padding:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pane-f .grow{flex:1}
+.meta{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+.btn{border:1px solid var(--line-2);border-radius:5px;padding:4px 10px;font:500 13px/1.4 var(--f-body);
+  cursor:pointer;background:transparent;color:var(--fg);white-space:nowrap;transition:background-color .1s}
+.btn:hover{background:var(--panel-2)}
+.btn:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.btn[disabled]{opacity:.55;cursor:not-allowed}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.btn.primary:hover{background:color-mix(in srgb,var(--accent) 86%,#000)}
+.btn.icon{padding:3px 6px;line-height:1;display:inline-flex;align-items:center}
+select,input[type=text],input[type=number]{background:var(--panel);border:1px solid var(--line-2);border-radius:5px;
+  padding:4px 6px;font-size:13px;min-width:0}
+input[type=number]{width:84px}
+input[type=color]{width:38px;height:28px;padding:0 2px;border:1px solid var(--line-2);border-radius:5px;background:var(--panel)}
+input[type=range]{accent-color:var(--accent);flex:1;min-width:80px}
+input[type=checkbox]{accent-color:var(--accent);margin:0}
+
+/* drop zone: the whole queue pane accepts files; the empty state is the big target */
+.drop{border:1.5px dashed var(--line-2);border-radius:5px;padding:48px 16px;text-align:center;
+  color:var(--muted);cursor:pointer;display:grid;place-items:center;gap:8px;background:var(--panel)}
+.drop strong{display:block;color:var(--fg);font-size:16px}
+.empty-q #queue{flex:1;padding-bottom:24px}
+.empty-q .drop{flex:1;min-height:220px}
+#queuePane.dragging .drop,#queuePane.dragging .row{border-color:var(--accent)}
+#queuePane.dragging .drop{color:var(--fg)}
+
+.row{display:grid;grid-template-columns:48px minmax(0,1fr) auto auto;gap:16px;align-items:center;
+  padding:18px 24px;border:1px solid var(--line);background:var(--panel)}
+.row + .row{border-top:0}
+.row:first-child{border-radius:5px 5px 0 0}
+.row:last-child{border-radius:0 0 5px 5px}
+.row:only-child{border-radius:5px}
+.row .acts .btn{min-height:34px}
+.thumb{width:48px;height:48px;border-radius:4px;background:var(--panel-2);
+  display:grid;place-items:center;overflow:hidden;font:600 11px/1 var(--f-mono);color:var(--muted);text-transform:uppercase}
+.thumb img{width:100%;height:100%;object-fit:cover}
+.fn{font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fm{font-size:13px;color:var(--muted);margin-top:2px;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fm .ok{color:var(--ok)} .fm .bad{color:var(--bad)} .fm .warn{color:var(--warn)}
+.bar{height:3px;border-radius:2px;background:var(--line);margin-top:5px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);width:0;transition:width .2s}
+.row .to{display:flex;align-items:center;gap:12px;font-size:14px;color:var(--muted)}
+.row .to .src{background:var(--panel-2);color:var(--fg);font:600 13px/1 var(--f-body);padding:9px 12px;border-radius:4px;text-transform:uppercase}
+.row .to select{min-height:36px;padding:6px 10px;font-size:14px;min-width:120px;color:var(--accent);border-color:var(--accent)}
+.row .acts{display:flex;align-items:center;gap:8px}
+.btn.ghost{border-color:transparent;display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:14px}
+.btn.ghost:hover{color:var(--fg)}
+.btn.icon.x{border-color:transparent;color:var(--muted);padding:6px}
+.btn.icon.x:hover{color:var(--fg)}
+.row .to .btn{display:inline-flex;align-items:center;gap:6px;min-height:34px}
+
+/* settings form */
+.form{padding:12px 14px 16px;display:grid;gap:12px}
+.grp{display:grid;gap:8px}
+.grp h3{margin:4px 0 0;font:600 11.5px/1 var(--f-body);text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}
+.f{display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px;align-items:center;font-size:13px}
+.f > label:first-child{color:var(--muted)}
+.f .ctl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.f .ctl select{max-width:100%}
+.f .ctl .val{font-variant-numeric:tabular-nums;min-width:38px;text-align:right;color:var(--muted);font-size:12.5px}
+.f .hint{grid-column:2;color:var(--dim);font-size:12px;margin-top:-6px}
+.chk{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.empty{padding:22px 14px;color:var(--muted);font-size:13px}
+.note{margin:0;padding:8px 10px;border:1px solid var(--line);border-radius:5px;background:var(--panel-2);
+  color:var(--muted);font-size:12.5px}
+.status{font-size:12.5px;line-height:1.35;color:var(--muted);min-width:0;flex:0 1 auto;overflow-wrap:anywhere}
+.status:empty{display:none}
+.status.bad{color:var(--bad)}
+.status .coin{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border:1px solid var(--line);
+  border-radius:5px;background:var(--panel-2);color:var(--fg);font-variant-numeric:tabular-nums;white-space:nowrap}
+.status .coin b{color:var(--ok);font-weight:600}
+.status .coin small{color:var(--muted);font-size:12px}
+
+/* per-file settings popup */
+dialog.sheet{border:1px solid var(--line-2);border-radius:6px;padding:0;background:var(--panel);color:var(--fg);
+  width:min(520px,calc(100vw - 24px));max-height:calc(100dvh - 48px);box-shadow:0 18px 50px rgba(0,0,0,.35)}
+dialog.sheet[open]{display:flex;flex-direction:column}
+dialog.sheet::backdrop{background:rgba(0,0,0,.45)}
+dialog.sheet .pane-b{overflow:auto}
+.foot{flex:none;display:flex;justify-content:center;padding:10px 16px 16px;margin-top:auto;font-size:12px;color:var(--muted);text-align:center}
+.foot a{color:var(--muted);text-decoration:underline;text-decoration-color:var(--line-2);text-underline-offset:2px}
+.foot a:hover{color:var(--fg)}
+
+@media (max-width:820px){
+  body{overflow:auto;height:auto;min-height:100%}
+  .top{padding:18px 16px 14px}
+  .top h1{font-size:20px}
+  .workspace{padding:0 12px}
+  .actionbar{padding:10px 12px;gap:8px}
+  .actionbar .status{flex-basis:100%}
+  .actionbar #convert{flex:1}
+  .row{grid-template-columns:40px minmax(0,1fr) auto;gap:10px 12px;padding:14px}
+  .thumb{width:40px;height:40px}
+  .row .to{grid-column:1 / 4;grid-row:2;gap:8px}
+  .row .to select{flex:1;min-width:0}
+  .row .acts{grid-column:3;grid-row:1;gap:0}
+  .f{grid-template-columns:100px minmax(0,1fr)}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>File Converter</h1>
+  <div class="grow"></div>
+  <span class="privacy"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Files stay on this device</span>
+</header>
+
+<main class="workspace">
+  <section class="pane" id="queuePane" aria-label="Files">
+    <div id="queue"></div>
+  </section>
+  <footer class="foot"><span>Uses <a href="https://ffmpeg.org" target="_blank" rel="noopener">FFmpeg</a> (<a href="https://github.com/ffmpegwasm/ffmpeg.wasm" target="_blank" rel="noopener">ffmpeg.wasm</a>) and <a href="https://mozilla.github.io/pdf.js/" target="_blank" rel="noopener">PDF.js</a></span></footer>
+</main>
+<div class="actionbar" id="queueFoot" hidden>
+  <span class="status" id="status" role="status" aria-live="polite"></span>
+  <span class="grow"></span>
+  <span class="meta" id="count" hidden></span>
+  <label class="meta" for="allTo" id="allToWrap" hidden>All to</label>
+  <select id="allTo" hidden aria-label="Convert every file to"></select>
+  <button class="btn" id="clear" hidden>Clear</button>
+  <button class="btn" id="mergePdf" hidden title="Every image becomes one page, in list order">Images → one PDF</button>
+  <button class="btn" id="dlAll" hidden>Download all (.zip)</button>
+  <button class="btn" id="addMore"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M12 11v6M9 14h6"/></svg>Add more files</button>
+  <button class="btn" id="cancel" hidden>Cancel</button>
+  <button class="btn primary" id="convert" hidden>Convert</button>
+</div>
+<input type="file" id="picker" multiple hidden>
+
+<dialog class="sheet" id="sheet" aria-labelledby="setTitle">
+  <div class="pane-h"><span class="pane-t" id="setTitle">Settings</span><span class="grow"></span>
+    <button class="btn" id="applyAll" hidden>Apply to all</button>
+    <button class="btn primary" id="sheetDone">Done</button></div>
+  <div class="pane-b" id="settings"></div>
+</dialog>
+
+<script src="../server/math.js"></script>
+<script src="../server/fsrs.js"></script>
+<script src="../server/server.js"></script>
+<script src="../server/api.js"></script>
+<script type="module">
+const root = document.documentElement;
+const readTheme = () => { try { const t = localStorage.getItem("pc.theme"); if (t === "light" || t === "dark") return t; } catch (e) {} return ""; };
+const applyTheme = () => { const t = readTheme(); t ? root.dataset.theme = t : delete root.dataset.theme; };
+applyTheme();
+addEventListener("storage", e => { if (e.key === "pc.theme") applyTheme(); });
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmtSize = n => n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(n < 10240 ? 1 : 0) + " KB" : n < 1073741824 ? (n / 1048576).toFixed(1) + " MB" : (n / 1073741824).toFixed(2) + " GB";
+
+// ----- formats
+const KINDS = {
+  image: "png jpg jpeg jfif webp gif bmp svg avif ico tif tiff heic heif",
+  audio: "mp3 wav ogg oga flac aac m4a opus wma aif aiff amr weba",
+  video: "mp4 m4v mov webm mkv avi wmv flv 3gp mpeg mpg ts mts m2ts ogv",
+  pdf: "pdf", data: "csv tsv json", text: "md markdown txt html htm",
+};
+const KIND_OF = {};
+for (const [k, list] of Object.entries(KINDS)) for (const e of list.split(" ")) KIND_OF[e] = k;
+const LABEL = { jpg: "JPG", png: "PNG", webp: "WEBP", avif: "AVIF", bmp: "BMP", ico: "ICO", gif: "GIF", tiff: "TIFF", pdf: "PDF",
+  mp4: "MP4", webm: "WEBM", mov: "MOV", mkv: "MKV", avi: "AVI", mp3: "MP3", m4a: "M4A", aac: "AAC", wav: "WAV", ogg: "OGG",
+  opus: "OPUS", flac: "FLAC", txt: "TXT", csv: "CSV", tsv: "TSV", json: "JSON", html: "HTML", md: "Markdown" };
+const AUDIO_OUT = ["mp3", "m4a", "aac", "wav", "ogg", "opus", "flac"];
+const CAN = { webp: true, avif: false };   // what canvas.toBlob can encode here; probed at start
+
+function targetsFor(f) {
+  const e = f.ext;
+  switch (f.kind) {
+    case "image": {
+      const img = ["png", "jpg", "webp", ...(CAN.avif ? ["avif"] : []), "bmp", "ico", "gif", "tiff", "pdf"];
+      return e === "gif" ? { Image: img, Video: ["mp4", "webm"] } : { Image: img };
+    }
+    case "audio": return { Audio: AUDIO_OUT };
+    case "video": return { Video: ["mp4", "webm", "mov", "mkv", "avi", "gif"], "Audio only": AUDIO_OUT };
+    case "pdf": return { Images: ["png", "jpg", "webp"], Text: ["txt"] };
+    case "data": return { Data: ["csv", "tsv", "json"] };
+    case "text": return { Text: e === "txt" ? ["html", "md"] : e === "html" || e === "htm" ? ["txt", "md"] : ["html", "txt"] };
+  }
+  return {};
+}
+const flatTargets = f => Object.values(targetsFor(f)).flat().filter(t => t !== normExt(f.ext) || f.kind === "video" || f.kind === "audio" || f.kind === "image");
+const normExt = e => ({ jpeg: "jpg", jfif: "jpg", tif: "tiff", htm: "html", markdown: "md", oga: "ogg", m4v: "mp4" }[e] || e);
+const DEFAULT_TARGET = { image: "png", audio: "mp3", video: "mp4", pdf: "png", data: "json", text: "html" };
+function defaultTarget(f) {
+  const t = flatTargets(f), d = DEFAULT_TARGET[f.kind];
+  if (normExt(f.ext) === d) return f.kind === "image" ? "jpg" : f.kind === "data" ? "csv" : f.kind === "audio" ? "wav" : f.kind === "video" ? "webm" : t[0];
+  return t.includes(d) ? d : t[0];
+}
+
+const DEFAULTS = {
+  // images
+  resize: "none", pct: 50, w: 1920, h: 1080, fit: "contain", quality: 90, bgOn: false, bg: "#ffffff",
+  rotate: "0", flipH: false, flipV: false, gray: false, icoSizes: "16,32,48,256", page: "image", margin: 0,
+  // audio / video
+  res: "orig", vw: 1280, vh: 720, vfit: "contain", enlarge: false, fps: "orig", vq: "balanced", vcodec: "vp8",
+  speed: "veryfast", start: "", end: "", mute: false, abr: "192", ar: "orig", ac: "orig", vol: 100,
+  vrot: "0", vflipH: false, vflipV: false, gifFps: 12, gifW: 480, gifLoop: true,
+  // pdf
+  dpi: 150, pages: "",
+  // data
+  header: true, indent: "2", delim: ",",
+};
+
+// ----- state
+let files = [], selId = null, seq = 0, busy = false, cancelled = false;
+
+function addFiles(list) {
+  for (const file of list) {
+    const ext = (file.name.match(/\.([^.]+)$/) || [, ""])[1].toLowerCase();
+    const kind = KIND_OF[ext] || guessKind(file.type);
+    const f = { id: ++seq, file, name: file.name, ext, kind, opts: { ...DEFAULTS }, status: kind ? "ready" : "error",
+      err: kind ? "" : "This file type is not supported", progress: 0, outputs: [] };
+    if (kind) f.target = defaultTarget(f);
+    if (kind === "image" && ext !== "heic" && ext !== "heif" && ext !== "tif" && ext !== "tiff") f.thumb = URL.createObjectURL(file);
+    files.push(f);
+  }
+  render();
+}
+const guessKind = t => t.startsWith("image/") ? "image" : t.startsWith("audio/") ? "audio" : t.startsWith("video/") ? "video" :
+  t === "application/pdf" ? "pdf" : t === "application/json" || t === "text/csv" ? "data" : "";
+
+function removeFile(id) {
+  const f = files.find(x => x.id === id);
+  if (f?.thumb) URL.revokeObjectURL(f.thumb);
+  for (const o of f?.outputs || []) o.url && URL.revokeObjectURL(o.url);
+  files = files.filter(x => x.id !== id);
+  if (selId === id) selId = null;
+  render();
+}
+
+// ----- rendering
+function targetSelect(f, id = "") {
+  const groups = targetsFor(f);
+  const opts = Object.entries(groups).map(([g, list]) => `<optgroup label="${g}">${list
+    .filter(t => flatTargets(f).includes(t)).map(t => `<option value="${t}"${t === f.target ? " selected" : ""}>${LABEL[t] || t.toUpperCase()}</option>`).join("")}</optgroup>`).join("");
+  return `<select data-target="${f.id}"${id ? ` id="${id}"` : ""} aria-label="Convert ${esc(f.name)} to"${busy ? " disabled" : ""}>${opts}</select>`;
+}
+
+const ICON_CONV = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5L20 16M20 20v-4h-4"/></svg>`;
+const ICON_DL = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>`;
+
+function rowHTML(f) {
+  const thumb = f.thumb ? `<img src="${f.thumb}" alt="" loading="lazy">` : esc(f.ext.slice(0, 4) || "?");
+  const out = f.outputs.reduce((n, o) => n + o.blob.size, 0);
+  let st = fmtSize(f.file.size);
+  if (f.status === "working") st += ` · <span>${esc(f.stage || "Converting")}${f.progress ? " " + Math.round(f.progress * 100) + "%" : "…"}</span>`;
+  else if (f.status === "done") st += ` → <span class="ok">${fmtSize(out)}${f.outputs.length > 1 ? ` · ${f.outputs.length} files` : ""}</span>`;
+  else if (f.status === "error") st += ` · <span class="bad">${esc(f.err)}</span>`;
+  else if (f.status === "queued") st += " · <span>Waiting</span>";
+  const bar = f.status === "working" || f.status === "queued" ? `<div class="bar"><i style="width:${Math.round(f.progress * 100)}%"></i></div>` : "";
+  const main = !f.kind ? ""
+    : f.status === "done" ? `<button class="btn" data-dl="${f.id}">${ICON_DL}Download</button>`
+    : `<button class="btn ghost" data-go="${f.id}"${busy ? " disabled" : ""}>${ICON_CONV}${f.status === "error" ? "Retry" : "Convert"}</button>`;
+  return `<div class="row" data-row="${f.id}">
+    <div class="thumb">${thumb}</div>
+    <div class="info" style="min-width:0"><div class="fn" title="${esc(f.name)}">${esc(f.name)}</div><div class="fm">${st}</div>${bar}</div>
+    <div class="to">${f.kind ? `${main}<span class="src">${esc(f.ext || "?")}</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 12h15M14 6l6 6-6 6"/></svg>` + targetSelect(f) : ""}</div>
+    <div class="acts">
+      ${f.kind ? `<button class="btn icon x" data-set="${f.id}" aria-label="Settings for ${esc(f.name)}" title="Settings"${busy ? " disabled" : ""}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>` : ""}
+      <button class="btn icon x" data-rm="${f.id}" aria-label="Remove ${esc(f.name)}" title="Remove"${busy && f.status === "working" ? " disabled" : ""}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div></div>`;
+}
+
+function renderQueue() {
+  $("#queue").innerHTML = files.length ? files.map(rowHTML).join("")
+    : `<div class="drop" id="drop" role="button" tabindex="0"><strong>Drop files or click to choose</strong></div>`;
+}
+function updateRow(f) {
+  const el = document.querySelector(`[data-row="${f.id}"]`);
+  if (!el) return;
+  const tmp = document.createElement("div"); tmp.innerHTML = rowHTML(f);
+  el.replaceWith(tmp.firstElementChild);
+}
+
+function render() {
+  renderQueue();
+  const ready = files.filter(f => f.kind);
+  $("#count").textContent = files.length ? `${files.length} file${files.length > 1 ? "s" : ""}` : "";
+  $("#queueFoot").hidden = !files.length;
+  $("#queuePane").classList.toggle("empty-q", !files.length);
+  $("#clear").hidden = !files.length || busy;
+  $("#convert").hidden = busy;
+  $("#convert").disabled = !ready.some(f => f.status !== "done");
+  $("#addMore").hidden = busy;
+  $("#cancel").hidden = !busy;
+  $("#dlAll").hidden = busy || files.filter(f => f.status === "done").reduce((n, f) => n + f.outputs.length, 0) < 2;
+  $("#mergePdf").hidden = busy || files.filter(f => f.kind === "image").length < 2;
+  // "All to": only offered when every file can reach the same formats
+  const kinds = [...new Set(ready.map(f => f.kind))];
+  const common = ready.length > 1 ? ready.map(flatTargets).reduce((a, b) => a.filter(t => b.includes(t))) : [];
+  const show = common.length > 0 && !busy;
+  $("#allTo").hidden = $("#allToWrap").hidden = !show;
+  if (show) $("#allTo").innerHTML = `<option value="">Choose…</option>` + common.map(t => `<option value="${t}">${LABEL[t] || t}</option>`).join("");
+  renderSettings();
+}
+
+// ----- settings form
+// Field: [key, label, type, extra]; type is select | num | range | check | color | text.
+function fieldsFor(f) {
+  const o = f.opts, t = f.target, k = f.kind, G = [];
+  if (k === "image" && !(f.ext === "gif" && (t === "mp4" || t === "webm"))) {
+    const lossy = t === "jpg" || t === "webp" || t === "avif" || t === "pdf";
+    G.push(["Size", [
+      ["resize", "Resize", "select", { none: "Keep original size", percent: "Scale by percent", fit: "Fit inside a box", exact: "Exact width × height", width: "Set width only", height: "Set height only" }],
+      o.resize === "percent" && ["pct", "Percent", "range", { min: 5, max: 400, step: 5, unit: "%" }],
+      (o.resize === "fit" || o.resize === "exact" || o.resize === "width") && ["w", "Width", "num", { min: 1, max: 16384, unit: "px" }],
+      (o.resize === "fit" || o.resize === "exact" || o.resize === "height") && ["h", "Height", "num", { min: 1, max: 16384, unit: "px" }],
+      o.resize === "exact" && ["fit", "Fit", "select", { contain: "Contain (letterbox)", cover: "Cover (crop)", stretch: "Stretch" }],
+      o.resize === "fit" && ["enlarge", "Upscale small images", "check"],
+    ]]);
+    if (t === "ico") G.push(["Icon", [["icoSizes", "Sizes", "text", { hint: "Comma-separated, up to 256. Each becomes one icon inside the file." }]]]);
+    G.push(["Output", [
+      lossy && ["quality", "Quality", "range", { min: 10, max: 100, step: 1 }],
+      t === "pdf" && ["page", "Page size", "select", { image: "Same as image", a4: "A4", letter: "US Letter" }],
+      t === "pdf" && o.page !== "image" && ["margin", "Margin", "num", { min: 0, max: 50, unit: "mm" }],
+      ["bgOn", t === "jpg" || t === "bmp" || t === "pdf" ? "Background colour" : "Fill transparency", "check",
+        { hint: t === "jpg" || t === "bmp" || t === "pdf" ? "This format has no transparency; white is used when off." : "" }],
+      o.bgOn && ["bg", "Colour", "color"],
+    ]]);
+    G.push(["Adjust", [
+      ["rotate", "Rotate", "select", { 0: "None", 90: "90° clockwise", 180: "180°", 270: "90° counter-clockwise" }],
+      ["flipH", "Flip horizontal", "check"], ["flipV", "Flip vertical", "check"], ["gray", "Black and white", "check"],
+    ]]);
+  }
+  const isGifVideo = f.ext === "gif" && (t === "mp4" || t === "webm");
+  if (k === "video" || k === "audio" || isGifVideo) {
+    const audioOnly = AUDIO_OUT.includes(t), gif = t === "gif";
+    if (!audioOnly) {
+      if (gif) G.push(["GIF", [
+        ["gifW", "Width", "num", { min: 32, max: 1920, unit: "px", hint: "Height follows the aspect ratio. GIFs get big fast; 320–640 is typical." }],
+        ["gifFps", "Frame rate", "range", { min: 1, max: 30, step: 1, unit: " fps" }],
+        ["gifLoop", "Loop forever", "check"],
+      ]]);
+      else G.push(["Video", [
+        ["res", "Resolution", "select", { orig: "Original", 2160: "4K (2160p)", 1440: "1440p", 1080: "1080p", 720: "720p", 480: "480p", 360: "360p", 240: "240p", custom: "Custom…" }],
+        o.res === "custom" && ["vw", "Width", "num", { min: 16, max: 7680, unit: "px" }],
+        o.res === "custom" && ["vh", "Height", "num", { min: 16, max: 4320, unit: "px" }],
+        o.res === "custom" && ["vfit", "Fit", "select", { contain: "Fit inside (keep shape)", pad: "Letterbox to exact size", cover: "Crop to fill", stretch: "Stretch" }],
+        o.res !== "orig" && o.res !== "custom" && ["enlarge", "Upscale smaller videos", "check", { hint: "The preset sets the short side, so portrait videos work too." }],
+        ["fps", "Frame rate", "select", { orig: "Original", 60: "60", 30: "30", 25: "25", 24: "24", 15: "15" }],
+        t === "webm" && ["vcodec", "Codec", "select", { vp8: "VP8 (faster)", vp9: "VP9 (smaller, much slower)" }],
+        ["vq", "Quality", "select", { high: "High (bigger file)", balanced: "Balanced", small: "Small", tiny: "Tiny (lowest quality)" }],
+        (t === "mp4" || t === "mov" || t === "mkv") && ["speed", "Encoder speed", "select", { ultrafast: "Fastest (larger file)", veryfast: "Fast", medium: "Normal (slow in a browser)" }],
+        ["mute", "Remove audio", "check"],
+      ]]);
+      G.push(["Orientation", [
+        ["vrot", "Rotate", "select", { 0: "None", 90: "90° clockwise", 180: "180°", 270: "90° counter-clockwise" }],
+        ["vflipH", "Flip horizontal", "check"], ["vflipV", "Flip vertical", "check"],
+      ]]);
+    }
+    if (audioOnly || (!gif && !isGifVideo && !o.mute)) G.push(["Audio", [
+      t !== "wav" && t !== "flac" && ["abr", "Bitrate", "select", { 64: "64 kbps", 96: "96 kbps", 128: "128 kbps", 160: "160 kbps", 192: "192 kbps", 256: "256 kbps", 320: "320 kbps" }],
+      ["ar", "Sample rate", "select", { orig: "Original", 22050: "22.05 kHz", 44100: "44.1 kHz", 48000: "48 kHz" }],
+      ["ac", "Channels", "select", { orig: "Original", 1: "Mono", 2: "Stereo" }],
+      ["vol", "Volume", "range", { min: 0, max: 300, step: 5, unit: "%" }],
+    ]]);
+    G.push(["Trim", [
+      ["start", "Start", "text", { ph: "0:00" }],
+      ["end", "End", "text", { ph: "end", hint: "Times like 1:30 or 90.5. Leave blank to keep the whole file." }],
+    ]]);
+  }
+  if (k === "pdf") {
+    if (t !== "txt") G.push(["Pages", [
+      ["dpi", "Resolution", "select", { 72: "72 DPI (screen)", 96: "96 DPI", 150: "150 DPI", 200: "200 DPI", 300: "300 DPI (print)", 600: "600 DPI" }],
+      t !== "png" && ["quality", "Quality", "range", { min: 10, max: 100, step: 1 }],
+      ["pages", "Pages", "text", { ph: "all", hint: "For example 1-3, 5. Several pages download as a .zip." }],
+    ]]);
+    else G.push(["Text", [["pages", "Pages", "text", { ph: "all", hint: "Scanned PDFs have no text to extract." }]]]);
+  }
+  if (k === "data") {
+    const from = normExt(f.ext);
+    G.push(["Data", [
+      (from !== "json" || t !== "json") && ["header", from === "json" ? "Write a header row" : "First row is headers", "check"],
+      t === "json" && ["indent", "Indent", "select", { 0: "Minified", 2: "2 spaces", 4: "4 spaces" }],
+      t === "csv" && ["delim", "Separator", "select", { ",": "Comma", ";": "Semicolon", "|": "Pipe" }],
+    ]]);
+  }
+  if (k === "text") G.push(["Text", []]);
+  return G.map(([g, list]) => [g, list.filter(Boolean)]).filter(([g, list]) => list.length || g === "Text");
+}
+
+function fieldHTML(f, [key, label, type, x = {}]) {
+  const v = f.opts[key], id = `o-${key}`;
+  let ctl;
+  if (type === "select") ctl = `<select id="${id}" data-k="${key}">${Object.entries(x).filter(([a]) => a !== "hint")
+    .map(([a, b]) => `<option value="${a}"${String(v) === a ? " selected" : ""}>${b}</option>`).join("")}</select>`;
+  else if (type === "num") ctl = `<input type="number" id="${id}" data-k="${key}" value="${esc(v)}" min="${x.min}" max="${x.max}">${x.unit ? `<span class="meta">${x.unit}</span>` : ""}`;
+  else if (type === "range") ctl = `<input type="range" id="${id}" data-k="${key}" value="${esc(v)}" min="${x.min}" max="${x.max}" step="${x.step}"><span class="val">${esc(v)}${x.unit || ""}</span>`;
+  else if (type === "check") return `<div class="f"><span></span><div class="ctl"><label class="chk"><input type="checkbox" id="${id}" data-k="${key}"${v ? " checked" : ""}>${label}</label></div>${x.hint ? `<div class="hint">${x.hint}</div>` : ""}</div>`;
+  else if (type === "color") ctl = `<input type="color" id="${id}" data-k="${key}" value="${esc(v)}">`;
+  else ctl = `<input type="text" id="${id}" data-k="${key}" value="${esc(v)}" placeholder="${esc(x.ph || "")}" style="width:140px">`;
+  return `<div class="f"><label for="${id}">${label}</label><div class="ctl">${ctl}</div>${x.hint ? `<div class="hint">${x.hint}</div>` : ""}</div>`;
+}
+
+// The popup edits files[selId]; it is opened by a row's settings icon and closed by Done, Escape or the backdrop.
+function openSettings(id) { selId = id; renderSettings(); if (!$("#sheet").open) $("#sheet").showModal(); }
+function renderSettings() {
+  const f = files.find(x => x.id === selId);
+  if (!f || !f.kind) { if ($("#sheet").open) $("#sheet").close(); return; }
+  $("#setTitle").textContent = `${f.name} → ${LABEL[f.target] || f.target}`;
+  const same = files.filter(x => x.kind === f.kind && x.id !== f.id).length;
+  $("#applyAll").hidden = !same || busy;
+  $("#applyAll").textContent = `Apply to all ${f.kind === "data" || f.kind === "text" ? f.kind : f.kind + "s"}`;
+  const notes = [];
+  if (f.ext === "heic" || f.ext === "heif") notes.push("HEIC opens only in Safari. Elsewhere, export it as JPG first.");
+  const groups = fieldsFor(f).filter(([, l]) => l.length).map(([g, list]) => `<div class="grp"><h3>${g}</h3>${list.map(x => fieldHTML(f, x)).join("")}</div>`).join("");
+  $("#settings").innerHTML = `<div class="form"><div class="f"><label for="o-target">Convert to</label><div class="ctl">${targetSelect(f, "o-target")}</div></div>
+    ${groups}${notes.map(n => `<p class="note">${n}</p>`).join("")}</div>`;
+}
+
+// ----- events
+$("#addMore").onclick = () => $("#picker").click();
+$("#picker").onchange = e => { addFiles(e.target.files); e.target.value = ""; };
+$("#clear").onclick = () => { for (const f of [...files]) removeFile(f.id); };
+$("#queue").addEventListener("click", e => {
+  const dl = e.target.closest("[data-dl]"), rm = e.target.closest("[data-rm]"),
+    go = e.target.closest("[data-go]"), set = e.target.closest("[data-set]");
+  if (e.target.closest("#drop")) return $("#picker").click();
+  if (dl) return download(files.find(f => f.id === +dl.dataset.dl));
+  if (rm) return removeFile(+rm.dataset.rm);
+  if (set) return openSettings(+set.dataset.set);
+  if (go && !busy) return runQueue([files.find(f => f.id === +go.dataset.go)]);
+});
+$("#sheetDone").onclick = () => $("#sheet").close();
+$("#sheet").addEventListener("click", e => { if (e.target === $("#sheet")) $("#sheet").close(); });
+$("#queue").addEventListener("keydown", e => { if (e.target.id === "drop" && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); $("#picker").click(); } });
+document.addEventListener("change", e => {
+  const s = e.target.closest("[data-target]");
+  if (s) {
+    const f = files.find(x => x.id === +s.dataset.target);
+    f.target = s.value; resetResult(f); render(); return;
+  }
+  if (e.target.id === "allTo" && e.target.value) {
+    for (const f of files) if (f.kind && flatTargets(f).includes(e.target.value)) { f.target = e.target.value; resetResult(f); }
+    render(); return;
+  }
+  if (e.target.dataset.k) { setOpt(e.target); renderSettings(); }
+});
+$("#settings").addEventListener("input", e => {
+  if (!e.target.dataset.k || e.target.type === "checkbox" || e.target.tagName === "SELECT") return;
+  setOpt(e.target);
+  const val = e.target.parentElement.querySelector(".val");
+  if (val) val.textContent = e.target.value + (val.textContent.replace(/^[\d.]+/, ""));
+});
+function setOpt(el) {
+  const f = files.find(x => x.id === selId); if (!f) return;
+  f.opts[el.dataset.k] = el.type === "checkbox" ? el.checked : el.type === "number" || el.type === "range" ? +el.value : el.value;
+  resetResult(f); updateRow(f);
+}
+function resetResult(f) {
+  if (f.status === "done" || f.status === "error") { for (const o of f.outputs) o.url && URL.revokeObjectURL(o.url); f.outputs = []; f.status = "ready"; f.err = ""; f.progress = 0; }
+}
+$("#applyAll").onclick = () => {
+  const f = files.find(x => x.id === selId);
+  for (const x of files) if (x.kind === f.kind && x !== f) {
+    if (flatTargets(x).includes(f.target)) x.target = f.target;
+    x.opts = { ...f.opts }; resetResult(x);
+  }
+  render(); status(`Settings copied to every ${f.kind} file.`);
+};
+
+// Drag and drop onto the whole page (the iframe fills the view, so anywhere is fine).
+let dragDepth = 0;
+addEventListener("dragenter", e => { if (e.dataTransfer?.types.includes("Files")) { e.preventDefault(); dragDepth++; $("#queuePane").classList.add("dragging"); } });
+addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; $("#queuePane").classList.remove("dragging"); } });
+addEventListener("dragover", e => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); });
+addEventListener("drop", e => {
+  e.preventDefault(); dragDepth = 0; $("#queuePane").classList.remove("dragging");
+  if (e.dataTransfer?.files.length && !busy) addFiles(e.dataTransfer.files);
+});
+addEventListener("paste", e => { const fl = [...(e.clipboardData?.files || [])]; if (fl.length && !busy) addFiles(fl); });
+
+function status(msg, bad) { const s = $("#status"); s.textContent = msg; s.title = msg; s.classList.toggle("bad", !!bad); }
+function coinStatus(head, note) {
+  const s = $("#status"); s.classList.remove("bad"); s.title = `${head} · ${note}`;
+  s.innerHTML = `<span class="coin"><b>${esc(head)}</b><small>${esc(note)}</small></span>`;
+}
+
+// ----- convert queue
+$("#convert").onclick = () => runQueue(files.filter(f => f.kind && f.status !== "done"));
+$("#cancel").onclick = () => { cancelled = true; if (ff.instance) { ff.instance.terminate(); ff.instance = null; ff.loading = null; } status("Cancelled."); };
+$("#mergePdf").onclick = mergeImagesToPdf;
+$("#dlAll").onclick = downloadAll;
+
+async function runQueue(list) {
+  if (!list.length) { status("Everything is already converted. Change a setting to convert again."); return; }
+  busy = true; cancelled = false;
+  for (const f of list) { f.status = "queued"; f.progress = 0; f.err = ""; }
+  render();
+  let ok = 0, failed = 0;
+  for (const f of list) {
+    if (cancelled) { f.status = "ready"; continue; }
+    f.status = "working"; f.stage = ""; updateRow(f);
+    try {
+      const outs = await convert(f, p => { f.progress = p; updateRow(f); }, s => { f.stage = s; updateRow(f); });
+      if (cancelled) throw new Error("Cancelled");
+      f.outputs = outs.map(o => ({ ...o, url: URL.createObjectURL(o.blob) }));
+      f.status = "done"; f.progress = 1; ok++;
+    } catch (err) {
+      f.status = cancelled ? "ready" : "error"; f.err = cancelled ? "" : niceError(err); if (!cancelled) failed++;
+      console.error(err);
+    }
+    updateRow(f);
+  }
+  busy = false; render();
+  if (!cancelled) status(failed ? `${ok} converted, ${failed} failed.` : "", failed > 0);
+  if (ok) rewardCoins(list.filter(f => f.status === "done"), failed);
+}
+
+// Coins per converted file; static/server/ keeps the daily cap and skips repeats.
+async function rewardCoins(done, failed) {
+  const fps = done.map(f => [f.name, f.file.size, f.file.lastModified, f.kind, f.target].join("|"));
+  try {
+    const r = await fetch("/api/activities/convert/coins", { method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json", "X-PC": "1" }, body: JSON.stringify({ files: fps }) });
+    if (!r.ok) return;
+    const d = await r.json();
+    if (failed) return;   // keep the "n failed" message visible
+    const left = d.today >= d.daily_max ? "Daily limit reached"
+      : d.wait ? `Next coins in ${Math.ceil(d.wait / 60)} min` : "";
+    if (d.coins > 0) {
+      try { parent.PCUI?.setCoins?.(d.balance); } catch {}
+      coinStatus(`+${d.coins} coins`, `${d.today}/${d.daily_max} today${left ? " · " + left : ""}`);
+    } else if (left) coinStatus("No coins", left);
+  } catch {}
+}
+const niceError = e => String(e?.message || e || "Conversion failed").replace(/^Error:\s*/, "").slice(0, 160);
+
+async function convert(f, progress, stage) {
+  const t = f.target, base = f.name.replace(/\.[^.]+$/, "") || "file";
+  if (f.kind === "image" && !(f.ext === "gif" && (t === "mp4" || t === "webm"))) return [await convertImage(f, base, stage)];
+  if (f.kind === "audio" || f.kind === "video" || f.kind === "image") return [await convertMedia(f, base, progress, stage)];
+  if (f.kind === "pdf") return convertPdf(f, base, progress, stage);
+  if (f.kind === "data") return [await convertData(f, base)];
+  if (f.kind === "text") return [await convertText(f, base)];
+  throw new Error("Unsupported");
+}
+
+// ----- images (canvas)
+async function decodeImage(f, stage) {
+  if (f.ext === "svg") {
+    const url = URL.createObjectURL(f.file);
+    try {
+      const img = new Image(); img.src = url; await img.decode();
+      // SVGs without width/height decode at 0×0 or 150×150; give them a usable size
+      const w = img.naturalWidth || 1024, h = img.naturalHeight || 1024;
+      const scale = Math.max(1, 1024 / Math.max(w, h));
+      const c = new OffscreenCanvas(Math.round(w * scale), Math.round(h * scale));
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      return c.transferToImageBitmap();
+    } finally { URL.revokeObjectURL(url); }
+  }
+  try { return await createImageBitmap(f.file); }
+  catch (e) {
+    // TIFF and other formats the browser can't read go through ffmpeg first
+    stage("Loading engine");
+    const png = await ffRun(f.file, "decoded.png", ["-frames:v", "1"], () => {}, stage);
+    try { return await createImageBitmap(png); }
+    catch (e2) { throw new Error(f.ext === "heic" || f.ext === "heif" ? "This browser can't read HEIC; try Safari" : "Couldn't read this image"); }
+  }
+}
+
+function sizeFor(o, w, h) {
+  const r = w / h;
+  switch (o.resize) {
+    case "percent": return [w * o.pct / 100, h * o.pct / 100, null];
+    case "width": return [o.w, o.w / r, null];
+    case "height": return [o.h * r, o.h, null];
+    case "fit": { const s = Math.min(o.w / w, o.h / h, o.enlarge ? Infinity : 1); return [w * s, h * s, null]; }
+    case "exact": return [o.w, o.h, o.fit];
+  }
+  return [w, h, null];
+}
+
+function renderCanvas(bmp, o, target, maxSide) {
+  let [w, h, fit] = sizeFor(o, bmp.width, bmp.height);
+  if (maxSide) { const s = maxSide / Math.max(w, h); w *= s; h *= s; fit = null; }
+  w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
+  const rot = +o.rotate, swap = rot === 90 || rot === 270;
+  const c = document.createElement("canvas");
+  c.width = swap ? h : w; c.height = swap ? w : h;
+  if (c.width * c.height > 268e6) throw new Error("Output is too large for this browser");
+  const x = c.getContext("2d");
+  const opaque = target === "jpg" || target === "bmp" || target === "pdf";
+  if (o.bgOn || opaque) { x.fillStyle = o.bgOn ? o.bg : "#ffffff"; x.fillRect(0, 0, c.width, c.height); }
+  x.imageSmoothingQuality = "high";
+  x.translate(c.width / 2, c.height / 2);
+  x.rotate(rot * Math.PI / 180);
+  x.scale(o.flipH ? -1 : 1, o.flipV ? -1 : 1);
+  let sx = 0, sy = 0, sw = bmp.width, sh = bmp.height, dw = w, dh = h;
+  if (fit === "contain") { const s = Math.min(w / sw, h / sh); dw = sw * s; dh = sh * s; }
+  else if (fit === "cover") { const s = Math.max(w / sw, h / sh); sw = w / s; sh = h / s; sx = (bmp.width - sw) / 2; sy = (bmp.height - sh) / 2; }
+  x.drawImage(bmp, sx, sy, sw, sh, -dw / 2, -dh / 2, dw, dh);
+  if (o.gray) {
+    x.setTransform(1, 0, 0, 1, 0, 0);
+    const d = x.getImageData(0, 0, c.width, c.height), p = d.data;
+    for (let i = 0; i < p.length; i += 4) { const g = p[i] * .2126 + p[i + 1] * .7152 + p[i + 2] * .0722; p[i] = p[i + 1] = p[i + 2] = g; }
+    x.putImageData(d, 0, 0);
+  }
+  return c;
+}
+
+const toBlob = (c, type, q) => new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error("Encoding failed")), type, q));
+
+async function convertImage(f, base, stage) {
+  const o = f.opts, t = f.target;
+  stage("Reading");
+  const bmp = await decodeImage(f, stage);
+  stage("Converting");
+  const out = name => base + "." + name;
+  if (t === "ico") {
+    const sizes = [...new Set(String(o.icoSizes).split(/[\s,]+/).map(Number).filter(n => n >= 1 && n <= 256))].sort((a, b) => a - b);
+    if (!sizes.length) throw new Error("Choose at least one icon size");
+    const pngs = [];
+    for (const s of sizes) {
+      const c = renderCanvas(bmp, { ...o, resize: "none" }, "png", s);
+      const sq = document.createElement("canvas"); sq.width = sq.height = s;    // icons are square; centre the image
+      sq.getContext("2d").drawImage(c, (s - c.width) / 2, (s - c.height) / 2);
+      pngs.push([s, new Uint8Array(await (await toBlob(sq, "image/png")).arrayBuffer())]);
+    }
+    return { name: out("ico"), blob: icoFile(pngs) };
+  }
+  const c = renderCanvas(bmp, o, t);
+  const q = o.quality / 100;
+  if (t === "png") return { name: out("png"), blob: await toBlob(c, "image/png") };
+  if (t === "jpg") return { name: out("jpg"), blob: await toBlob(c, "image/jpeg", q) };
+  if (t === "avif") return { name: out("avif"), blob: await toBlob(c, "image/avif", q) };
+  if (t === "webp" && CAN.webp) return { name: out("webp"), blob: await toBlob(c, "image/webp", q) };
+  if (t === "bmp") return { name: out("bmp"), blob: bmpFile(c) };
+  if (t === "pdf") return { name: out("pdf"), blob: await pdfFile([await pdfPage(c, o)]) };
+  // gif, tiff (and webp where canvas can't): hand a PNG to ffmpeg
+  const png = await toBlob(c, "image/png");
+  const args = t === "gif" ? ["-vf", "split[a][b];[a]palettegen[p];[b][p]paletteuse"]
+    : t === "tiff" ? ["-compression_algo", "lzw"] : ["-c:v", "libwebp", "-quality", String(o.quality)];
+  return { name: out(t), blob: await ffRun(new File([png], "in.png"), "out." + t, args, () => {}, stage) };
+}
+
+function bmpFile(c) {
+  const w = c.width, h = c.height, row = (w * 3 + 3) & ~3, size = 54 + row * h;
+  const buf = new ArrayBuffer(size), v = new DataView(buf), px = c.getContext("2d").getImageData(0, 0, w, h).data;
+  v.setUint16(0, 0x424d); v.setUint32(2, size, true); v.setUint32(10, 54, true);
+  v.setUint32(14, 40, true); v.setInt32(18, w, true); v.setInt32(22, h, true);
+  v.setUint16(26, 1, true); v.setUint16(28, 24, true); v.setUint32(34, row * h, true);
+  v.setInt32(38, 2835, true); v.setInt32(42, 2835, true);
+  const b = new Uint8Array(buf);
+  for (let y = 0; y < h; y++) {
+    let o = 54 + (h - 1 - y) * row, i = y * w * 4;
+    for (let x = 0; x < w; x++, i += 4) { b[o++] = px[i + 2]; b[o++] = px[i + 1]; b[o++] = px[i]; }
+  }
+  return new Blob([buf], { type: "image/bmp" });
+}
+
+function icoFile(pngs) {
+  const head = new DataView(new ArrayBuffer(6 + 16 * pngs.length));
+  head.setUint16(2, 1, true); head.setUint16(4, pngs.length, true);
+  let off = head.byteLength;
+  pngs.forEach(([s, data], i) => {
+    const p = 6 + i * 16;
+    head.setUint8(p, s >= 256 ? 0 : s); head.setUint8(p + 1, s >= 256 ? 0 : s);
+    head.setUint16(p + 4, 1, true); head.setUint16(p + 6, 32, true);
+    head.setUint32(p + 8, data.length, true); head.setUint32(p + 12, off, true);
+    off += data.length;
+  });
+  return new Blob([head.buffer, ...pngs.map(p => p[1])], { type: "image/x-icon" });
+}
+
+// ----- PDF writer: one JPEG per page, nothing else. Page sizes are in points (1/72 in).
+const PAGE_PT = { a4: [595.28, 841.89], letter: [612, 792] };
+async function pdfPage(c, o) {
+  const jpg = new Uint8Array(await (await toBlob(c, "image/jpeg", o.quality / 100)).arrayBuffer());
+  let pw, ph, iw = c.width * 0.75, ih = c.height * 0.75;      // 96 px per inch → points
+  if (o.page === "image") { pw = iw; ph = ih; }
+  else {
+    [pw, ph] = PAGE_PT[o.page]; if (c.width > c.height) [pw, ph] = [ph, pw];
+    const m = (o.margin || 0) * 72 / 25.4, s = Math.min((pw - 2 * m) / iw, (ph - 2 * m) / ih, 1);
+    iw *= s; ih *= s;
+  }
+  return { jpg, w: c.width, h: c.height, pw, ph, iw, ih };
+}
+async function pdfFile(pages) {
+  const enc = new TextEncoder(), parts = [], offs = [];
+  let len = 0;
+  const put = x => { const b = typeof x === "string" ? enc.encode(x) : x; parts.push(b); len += b.length; };
+  const obj = (n, body, stream) => {
+    offs[n] = len; put(`${n} 0 obj\n${body}\n`);
+    if (stream) { put("stream\n"); put(stream); put("\nendstream\n"); }
+    put("endobj\n");
+  };
+  put("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+  const kids = pages.map((_, i) => `${3 + i * 3} 0 R`).join(" ");
+  obj(1, "<< /Type /Catalog /Pages 2 0 R >>");
+  obj(2, `<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`);
+  pages.forEach((p, i) => {
+    const n = 3 + i * 3, f = v => v.toFixed(2);
+    const draw = enc.encode(`q ${f(p.iw)} 0 0 ${f(p.ih)} ${f((p.pw - p.iw) / 2)} ${f((p.ph - p.ih) / 2)} cm /Im0 Do Q`);
+    obj(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${f(p.pw)} ${f(p.ph)}] /Resources << /XObject << /Im0 ${n + 2} 0 R >> >> /Contents ${n + 1} 0 R >>`);
+    obj(n + 1, `<< /Length ${draw.length} >>`, draw);
+    obj(n + 2, `<< /Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.jpg.length} >>`, p.jpg);
+  });
+  const count = 3 + pages.length * 3, xref = len;
+  put(`xref\n0 ${count}\n0000000000 65535 f \n` + offs.slice(1).map(o => String(o).padStart(10, "0") + " 00000 n \n").join(""));
+  put(`trailer\n<< /Size ${count} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  return new Blob(parts, { type: "application/pdf" });
+}
+
+async function mergeImagesToPdf() {
+  const imgs = files.filter(f => f.kind === "image");
+  busy = true; cancelled = false; render();
+  try {
+    const pages = [];
+    for (const [i, f] of imgs.entries()) {
+      if (cancelled) return;
+      status(`Adding page ${i + 1} of ${imgs.length}…`);
+      pages.push(await pdfPage(renderCanvas(await decodeImage(f, () => {}), f.opts, "pdf"), f.opts));
+    }
+    const blob = await pdfFile(pages);
+    save(blob, "images.pdf");
+    status(`Made a ${pages.length}-page PDF (${fmtSize(blob.size)}).`);
+  } catch (e) { status(niceError(e), true); }
+  finally { busy = false; render(); }
+}
+
+// ----- ffmpeg.wasm (audio, video, and the odd image format). Loaded on first use.
+const CORE = "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm/";
+const ff = { instance: null, loading: null, urls: null, log: [], onLog: null };
+
+async function fetchBlobURL(url, type, onBytes) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("Couldn't download the converter engine");
+  const total = +res.headers.get("content-length") || 0, reader = res.body.getReader(), chunks = [];
+  let got = 0;
+  for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); got += value.length; onBytes(got, total); }
+  return URL.createObjectURL(new Blob(chunks, { type }));
+}
+function getFFmpeg(stage) {
+  if (ff.instance) return Promise.resolve(ff.instance);
+  if (ff.loading) return ff.loading;
+  ff.loading = (async () => {
+    const { FFmpeg } = await import("../vendor/ffmpeg/index.js");
+    if (!ff.urls) {
+      stage("Downloading engine");
+      const js = await fetchBlobURL(CORE + "ffmpeg-core.js", "text/javascript", () => {});
+      const wasm = await fetchBlobURL(CORE + "ffmpeg-core.wasm", "application/wasm",
+        (got, total) => stage(`Downloading engine ${Math.round(got / 1048576)}${total ? "/" + Math.round(total / 1048576) : ""} MB`));
+      ff.urls = { coreURL: js, wasmURL: wasm };
+    }
+    stage("Starting engine");
+    const inst = new FFmpeg();
+    inst.on("log", ({ message }) => { ff.log.push(message); if (ff.log.length > 60) ff.log.shift(); ff.onLog?.(message); });
+    await inst.load(ff.urls);
+    ff.instance = inst;
+    return inst;
+  })();
+  ff.loading.catch(() => { ff.loading = null; });
+  return ff.loading;
+}
+
+const secs = (h, m, s) => +h * 3600 + +m * 60 + +s;
+function parseTime(s) {
+  s = String(s || "").trim(); if (!s) return null;
+  const p = s.split(":").map(Number);
+  if (p.some(isNaN) || p.length > 3) throw new Error(`"${s}" is not a time; use 1:30 or 90`);
+  return p.reduce((a, b) => a * 60 + b, 0);
+}
+
+// Runs one ffmpeg job: input file mounted read-only (no copy into memory), output read back as a Blob.
+async function ffRun(file, outName, args, progress, stage, pre = [], knownDur = 0) {
+  const inst = await getFFmpeg(stage);
+  stage("Converting");
+  const dir = "/in" + (++seq);
+  await inst.createDir(dir);
+  await inst.mount("WORKERFS", { files: [file] }, dir);
+  let dur = knownDur;
+  ff.log = [];
+  ff.onLog = m => {
+    const d = m.match(/Duration: (\d+):(\d+):([\d.]+)/); if (d && !dur) dur = secs(d[1], d[2], d[3]);
+    const t = m.match(/time=\s*(\d+):(\d+):([\d.]+)/); if (t && dur) progress(Math.min(.99, secs(t[1], t[2], t[3]) / dur));
+  };
+  try {
+    const ret = await inst.exec(["-hide_banner", "-nostdin", "-y", ...pre, "-i", `${dir}/${file.name}`, ...args, "/" + outName]);
+    if (cancelled) throw new Error("Cancelled");
+    if (ret !== 0) {
+      const why = [...ff.log].reverse().find(l => /error|invalid|not|unsupported|unknown|could/i.test(l) && !/^\s*(built|configuration|lib)/.test(l));
+      throw new Error(why ? why.replace(/^\[[^\]]*\]\s*/, "").trim() : "The converter couldn't read this file");
+    }
+    const data = await inst.readFile("/" + outName);
+    await inst.deleteFile("/" + outName).catch(() => {});
+    return new Blob([data.buffer], { type: MIME[outName.split(".").pop()] || "application/octet-stream" });
+  } finally {
+    ff.onLog = null;
+    if (ff.instance === inst) { await inst.unmount(dir).catch(() => {}); await inst.deleteDir(dir).catch(() => {}); }
+  }
+}
+const MIME = { mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime", mkv: "video/x-matroska", avi: "video/x-msvideo",
+  gif: "image/gif", mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", wav: "audio/wav", ogg: "audio/ogg", opus: "audio/ogg",
+  flac: "audio/flac", png: "image/png", tiff: "image/tiff", webp: "image/webp" };
+
+const CRF = { h264: { high: 18, balanced: 23, small: 28, tiny: 33 }, vpx: { high: 15, balanced: 30, small: 38, tiny: 46 },
+  mpeg4: { high: 2, balanced: 4, small: 7, tiny: 11 } };
+const VPX_RATE = { high: "4M", balanced: "2M", small: "1M", tiny: "500k" };
+
+function scaleFilter(o) {
+  if (o.res === "orig") return [];
+  if (o.res === "custom") {
+    const W = Math.max(2, Math.round(o.vw / 2) * 2), H = Math.max(2, Math.round(o.vh / 2) * 2);
+    if (o.vfit === "stretch") return [`scale=${W}:${H}`, "setsar=1"];
+    if (o.vfit === "cover") return [`scale=${W}:${H}:force_original_aspect_ratio=increase`, `crop=${W}:${H}`, "setsar=1"];
+    if (o.vfit === "pad") return [`scale=${W}:${H}:force_original_aspect_ratio=decrease:force_divisible_by=2`, `pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2`, "setsar=1"];
+    return [`scale=${W}:${H}:force_original_aspect_ratio=decrease:force_divisible_by=2`, "setsar=1"];
+  }
+  // presets name the short side, so a 1080p setting means 1080 wide for a portrait phone video
+  const S = +o.res, s = o.enlarge ? String(S) : `min(${S}\\,ih)`, sw = o.enlarge ? String(S) : `min(${S}\\,iw)`;
+  return [`scale=w=if(gte(iw\\,ih)\\,-2\\,${sw}):h=if(gte(iw\\,ih)\\,${s}\\,-2)`, "setsar=1"];
+}
+function orientFilter(o) {
+  const v = [];
+  if (o.vrot === "90") v.push("transpose=1"); else if (o.vrot === "270") v.push("transpose=2"); else if (o.vrot === "180") v.push("hflip", "vflip");
+  if (o.vflipH) v.push("hflip"); if (o.vflipV) v.push("vflip");
+  return v;
+}
+function audioArgs(o, t) {
+  const a = [];
+  const codec = { mp3: "libmp3lame", m4a: "aac", aac: "aac", wav: "pcm_s16le", ogg: "libvorbis", opus: "libopus", flac: "flac",
+    mp4: "aac", mov: "aac", mkv: "aac", avi: "libmp3lame", webm: "libopus" }[t];
+  if (codec) a.push("-c:a", codec);
+  if (t !== "wav" && t !== "flac") a.push("-b:a", o.abr + "k");
+  if (o.ar !== "orig") a.push("-ar", String(o.ar));
+  else if (t === "opus" || t === "webm") a.push("-ar", "48000");    // opus only takes 48k (or lower fixed rates)
+  if (o.ac !== "orig") a.push("-ac", String(o.ac));
+  if (+o.vol !== 100) a.push("-af", `volume=${o.vol / 100}`);
+  return a;
+}
+
+async function convertMedia(f, base, progress, stage) {
+  const o = f.opts, t = f.target;
+  const start = parseTime(o.start), end = parseTime(o.end);
+  if (start != null && end != null && end <= start) throw new Error("End must be after start");
+  const pre = start ? ["-ss", String(start)] : [], args = [];
+  const knownDur = end != null ? end - (start || 0) : 0;
+  if (end != null) args.push("-t", String(end - (start || 0)));
+  if (AUDIO_OUT.includes(t)) {
+    args.push("-vn", ...audioArgs(o, t));
+    if (t === "m4a") args.push("-movflags", "+faststart");
+  } else if (t === "gif") {
+    // one pass: build a palette from the clip, then map every frame onto it
+    const vf = [...orientFilter(o), `fps=${o.gifFps}`, `scale=${Math.round(o.gifW)}:-1:flags=lanczos`, "split[a][b]"].join(",");
+    args.push("-an", "-filter_complex", `${vf};[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4`, "-loop", o.gifLoop ? "0" : "-1");
+  } else {
+    const vf = [...orientFilter(o), ...scaleFilter(o)];
+    if (o.fps !== "orig") vf.push(`fps=${o.fps}`);
+    if (t === "mp4" || t === "mov" || t === "mkv") {
+      vf.push("scale=trunc(iw/2)*2:trunc(ih/2)*2");     // x264 with yuv420p needs even sizes
+      args.push("-c:v", "libx264", "-preset", o.speed, "-crf", String(CRF.h264[o.vq]), "-pix_fmt", "yuv420p");
+      if (t !== "mkv") args.push("-movflags", "+faststart");
+    } else if (t === "webm") {
+      args.push("-c:v", o.vcodec === "vp9" ? "libvpx-vp9" : "libvpx", "-crf", String(CRF.vpx[o.vq]), "-b:v", VPX_RATE[o.vq],
+        "-deadline", "realtime", "-cpu-used", o.vcodec === "vp9" ? "8" : "16", "-pix_fmt", "yuv420p");
+    } else if (t === "avi") {
+      args.push("-c:v", "mpeg4", "-vtag", "xvid", "-q:v", String(CRF.mpeg4[o.vq]));
+    }
+    if (vf.length) args.push("-vf", vf.join(","));
+    if (o.mute || f.kind === "image") args.push("-an"); else args.push(...audioArgs(o, t));
+  }
+  const blob = await ffRun(f.file, "out." + t, args, progress, stage, pre, knownDur);
+  if (!blob.size) throw new Error("The result was empty; check the trim times");
+  return { name: base + "." + t, blob };
+}
+
+// ----- PDF (PDF.js renders each page to a canvas)
+let pdfjs = null;
+async function loadPdf(f) {
+  if (!pdfjs) {
+    pdfjs = await import("../vendor/pdfjs/pdf.min.mjs");
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL("../vendor/pdfjs/pdf.worker.min.mjs", location.href).href;
+  }
+  try { return await pdfjs.getDocument({ data: new Uint8Array(await f.file.arrayBuffer()), isEvalSupported: false }).promise; }
+  catch (e) { throw new Error(e?.name === "PasswordException" ? "This PDF is password-protected" : "Couldn't open this PDF"); }
+}
+function pageList(spec, n) {
+  if (!String(spec).trim()) return Array.from({ length: n }, (_, i) => i + 1);
+  const out = new Set();
+  for (const part of String(spec).split(",")) {
+    const m = part.trim().match(/^(\d+)?\s*(-\s*(\d+)?)?$/);
+    if (!m || (!m[1] && !m[2])) throw new Error(`"${part.trim()}" is not a page range`);
+    const a = +(m[1] || 1), b = m[2] ? +(m[3] || n) : a;
+    for (let i = Math.max(1, a); i <= Math.min(n, b); i++) out.add(i);
+  }
+  if (!out.size) throw new Error(`This PDF has ${n} page${n === 1 ? "" : "s"}`);
+  return [...out].sort((x, y) => x - y);
+}
+async function convertPdf(f, base, progress, stage) {
+  const o = f.opts, t = f.target;
+  stage("Opening");
+  const doc = await loadPdf(f);
+  try {
+    const pages = pageList(o.pages, doc.numPages);
+    if (t === "txt") {
+      const text = [];
+      for (const [i, n] of pages.entries()) {
+        const page = await doc.getPage(n), tc = await page.getTextContent();
+        text.push(tc.items.map(it => it.str + (it.hasEOL ? "\n" : "")).join(""));
+        progress((i + 1) / pages.length);
+      }
+      const all = text.join("\n\n\f").trim();
+      if (!all.replace(/\f/g, "").trim()) throw new Error("No text found; this may be a scanned PDF");
+      return [{ name: base + ".txt", blob: new Blob([all + "\n"], { type: "text/plain" }) }];
+    }
+    const mime = { png: "image/png", jpg: "image/jpeg", webp: CAN.webp ? "image/webp" : "image/png" }[t];
+    const ext = mime === "image/png" ? "png" : t, outs = [], pad = String(doc.numPages).length;
+    for (const [i, n] of pages.entries()) {
+      if (cancelled) throw new Error("Cancelled");
+      stage(`Page ${i + 1} of ${pages.length}`);
+      const page = await doc.getPage(n);
+      let vp = page.getViewport({ scale: o.dpi / 72 });
+      const big = Math.max(vp.width, vp.height);
+      if (big > 12000) vp = page.getViewport({ scale: o.dpi / 72 * 12000 / big });  // stay under canvas limits
+      const c = document.createElement("canvas");
+      c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+      const x = c.getContext("2d");
+      x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height);
+      await page.render({ canvasContext: x, viewport: vp }).promise;
+      const name = pages.length > 1 ? `${base}-page-${String(n).padStart(pad, "0")}.${ext}` : `${base}.${ext}`;
+      outs.push({ name, blob: await toBlob(c, mime, o.quality / 100) });
+      page.cleanup(); c.width = c.height = 0;
+      progress((i + 1) / pages.length);
+    }
+    return outs;
+  } finally { doc.destroy(); }
+}
+
+// ----- data: CSV / TSV / JSON
+function parseDelimited(text, d) {
+  const rows = []; let row = [], cell = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+    else if (c === '"' && cell === "") q = true;
+    else if (c === d) { row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+    else cell += c;
+  }
+  if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => r.length > 1 || r[0] !== "");
+}
+const sniffDelim = (text, ext) => ext === "tsv" ? "\t" : [",", ";", "\t", "|"].map(d => [d, (text.split("\n")[0].match(new RegExp("\\" + d, "g")) || []).length]).sort((a, b) => b[1] - a[1])[0][0];
+function cellOut(v, d) {
+  if (v == null) return "";
+  let s = typeof v === "object" ? JSON.stringify(v) : String(v);
+  if (d === "\t") return s.replace(/[\t\r\n]+/g, " ");
+  return /["\r\n]/.test(s) || s.includes(d) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function typed(s) {
+  if (s === "") return "";
+  if (/^-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?$/.test(s) && s.length < 16) return Number(s);
+  if (s === "true" || s === "false") return s === "true";
+  return s;
+}
+async function convertData(f, base) {
+  const o = f.opts, t = f.target, from = normExt(f.ext);
+  let text = await f.file.text();
+  if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+  let rows, objs;
+  if (from === "json") {
+    let data;
+    try { data = JSON.parse(text); } catch (e) { throw new Error("This JSON has a syntax error: " + e.message); }
+    // {"rows": [...]} is unwrapped; any other single value becomes a one-row table
+    if (!Array.isArray(data)) data = data && typeof data === "object" && Object.keys(data).length === 1 && Array.isArray(Object.values(data)[0]) ? Object.values(data)[0] : [data];
+    if (data.every(Array.isArray)) rows = data;
+    else {
+      const keys = [...new Set(data.flatMap(r => r && typeof r === "object" ? Object.keys(r) : ["value"]))];
+      rows = data.map(r => r && typeof r === "object" ? keys.map(k => r[k]) : [r]);
+      if (o.header) rows.unshift(keys);
+      objs = data;
+    }
+  } else rows = parseDelimited(text, sniffDelim(text, from));
+  if (t === "json") {
+    if (!objs) {
+      if (o.header && rows.length) {
+        const head = rows[0].map((h, i) => h || `column${i + 1}`);
+        objs = rows.slice(1).map(r => Object.fromEntries(head.map((h, i) => [h, typed(r[i] ?? "")])));
+      } else objs = rows.map(r => r.map(typed));
+    }
+    return { name: base + ".json", blob: new Blob([JSON.stringify(objs, null, +o.indent || undefined) + "\n"], { type: "application/json" }) };
+  }
+  const d = t === "tsv" ? "\t" : o.delim;
+  return { name: base + "." + t, blob: new Blob([rows.map(r => r.map(v => cellOut(v, d)).join(d)).join("\r\n") + "\r\n"], { type: t === "tsv" ? "text/tab-separated-values" : "text/csv" }) };
+}
+
+// ----- text: Markdown / HTML / plain text
+function mdInline(s) {
+  return esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, '<img alt="$1" src="$2">')
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, a, u) => /^(https?:|mailto:|#|\/)/i.test(u.replace(/&amp;/g, "&")) ? `<a href="${u}">${a}</a>` : a)
+    .replace(/\*\*([^*]+)\*\*|__([^_]+)__/g, "<strong>$1$2</strong>").replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>")
+    .replace(/~~([^~]+)~~/g, "<del>$1</del>");
+}
+function mdToHtml(md) {
+  const lines = md.replace(/\r\n?/g, "\n").split("\n"), out = [];
+  let i = 0;
+  while (i < lines.length) {
+    const l = lines[i];
+    if (/^```/.test(l)) { const body = []; i++; while (i < lines.length && !/^```/.test(lines[i])) body.push(lines[i++]); i++; out.push(`<pre><code>${esc(body.join("\n"))}</code></pre>`); continue; }
+    let m;
+    if ((m = l.match(/^(#{1,6})\s+(.*?)\s*#*$/))) { out.push(`<h${m[1].length}>${mdInline(m[2])}</h${m[1].length}>`); i++; continue; }
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) { out.push("<hr>"); i++; continue; }
+    if (/^>\s?/.test(l)) { const b = []; while (i < lines.length && /^>\s?/.test(lines[i])) b.push(lines[i++].replace(/^>\s?/, "")); out.push(`<blockquote>${mdToHtml(b.join("\n"))}</blockquote>`); continue; }
+    if (/^\s*([-*+]|\d+[.)])\s+/.test(l)) {
+      const ol = /^\s*\d/.test(l), items = [];
+      while (i < lines.length && /^\s*([-*+]|\d+[.)])\s+/.test(lines[i])) items.push(lines[i++].replace(/^\s*([-*+]|\d+[.)])\s+/, ""));
+      out.push(`<${ol ? "ol" : "ul"}>${items.map(x => `<li>${mdInline(x.replace(/^\[( |x)\]\s*/i, (a, c) => c === " " ? "☐ " : "☑ "))}</li>`).join("")}</${ol ? "ol" : "ul"}>`);
+      continue;
+    }
+    if (/^\|.*\|\s*$/.test(l) && /^\|?\s*:?-+/.test(lines[i + 1] || "")) {
+      const cells = r => r.trim().replace(/^\||\|$/g, "").split("|").map(c => c.trim());
+      const head = cells(l); i += 2; const body = [];
+      while (i < lines.length && /^\|/.test(lines[i])) body.push(cells(lines[i++]));
+      out.push(`<table><thead><tr>${head.map(c => `<th>${mdInline(c)}</th>`).join("")}</tr></thead><tbody>${body.map(r => `<tr>${r.map(c => `<td>${mdInline(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`);
+      continue;
+    }
+    if (!l.trim()) { i++; continue; }
+    const p = [];
+    while (i < lines.length && lines[i].trim() && !/^(#{1,6}\s|```|>|\s*([-*+]|\d+[.)])\s)/.test(lines[i])) p.push(lines[i++]);
+    out.push(`<p>${p.map(mdInline).join("<br>\n")}</p>`);
+  }
+  return out.join("\n");
+}
+function htmlToText(html) {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  doc.querySelectorAll("script,style,noscript,template").forEach(n => n.remove());
+  const out = [];
+  const walk = n => {
+    if (n.nodeType === 3) { out.push(n.textContent.replace(/\s+/g, " ")); return; }
+    if (n.nodeType !== 1) return;
+    const tag = n.tagName, block = /^(P|DIV|H[1-6]|LI|TR|BR|PRE|BLOCKQUOTE|SECTION|ARTICLE|HEADER|FOOTER|UL|OL|TABLE|HR)$/.test(tag);
+    if (tag === "PRE") { out.push("\n" + n.textContent + "\n"); return; }
+    if (tag === "LI") out.push("\n- ");
+    else if (block) out.push("\n");
+    if (tag === "TD" || tag === "TH") out.push("\t");
+    n.childNodes.forEach(walk);
+    if (/^(P|H[1-6]|BLOCKQUOTE|TABLE|UL|OL)$/.test(tag)) out.push("\n");
+  };
+  walk(doc.body || doc.documentElement);
+  return out.join("").split("\n").map(l => l.replace(/^[ \t]+|[ ]+$/g, "")).join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
+}
+function htmlToMd(html) {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  doc.querySelectorAll("script,style,noscript,template").forEach(n => n.remove());
+  const inl = n => [...n.childNodes].map(c => {
+    if (c.nodeType === 3) return c.textContent.replace(/\s+/g, " ");
+    if (c.nodeType !== 1) return "";
+    const t = c.tagName, s = inl(c);
+    return t === "STRONG" || t === "B" ? `**${s}**` : t === "EM" || t === "I" ? `*${s}*` : t === "CODE" ? "`" + c.textContent + "`"
+      : t === "A" && c.getAttribute("href") ? `[${s}](${c.getAttribute("href")})` : t === "BR" ? "  \n" : t === "IMG" ? `![${c.alt || ""}](${c.getAttribute("src") || ""})` : s;
+  }).join("");
+  const out = [];
+  const blk = n => [...n.children].forEach(c => {
+    const t = c.tagName;
+    if (/^H[1-6]$/.test(t)) out.push("#".repeat(+t[1]) + " " + inl(c).trim());
+    else if (t === "P") out.push(inl(c).trim());
+    else if (t === "PRE") out.push("```\n" + c.textContent.replace(/\n$/, "") + "\n```");
+    else if (t === "UL" || t === "OL") out.push([...c.children].filter(li => li.tagName === "LI").map((li, i) => (t === "OL" ? `${i + 1}. ` : "- ") + inl(li).trim()).join("\n"));
+    else if (t === "BLOCKQUOTE") out.push(inl(c).trim().split("\n").map(l => "> " + l).join("\n"));
+    else if (t === "HR") out.push("---");
+    else if (c.children.length && [...c.children].some(x => /^(P|DIV|H\d|UL|OL|PRE|TABLE|SECTION|ARTICLE|BLOCKQUOTE)$/.test(x.tagName))) blk(c);
+    else { const s = inl(c).trim(); if (s) out.push(s); }
+  });
+  blk(doc.body);
+  return out.filter(Boolean).join("\n\n") + "\n";
+}
+const HTML_PAGE = (title, body) => `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(title)}</title>
+<style>body{max-width:760px;margin:40px auto;padding:0 20px;font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;color:#1c2024}
+pre{background:#f3f4f6;padding:12px;border-radius:5px;overflow:auto}code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em}
+blockquote{margin:0;padding-left:14px;border-left:3px solid #c9cdd3;color:#5f6873}table{border-collapse:collapse}td,th{border:1px solid #e4e6e9;padding:4px 8px}img{max-width:100%}</style>
+</head><body>
+${body}
+</body></html>
+`;
+async function convertText(f, base) {
+  const t = f.target, from = normExt(f.ext), src = await f.file.text();
+  let out;
+  if (from === "md") out = t === "html" ? HTML_PAGE(base, mdToHtml(src)) : htmlToText(mdToHtml(src));
+  else if (from === "html") out = t === "md" ? htmlToMd(src) : htmlToText(src);
+  else out = t === "html" ? HTML_PAGE(base, src.replace(/\r\n?/g, "\n").split(/\n{2,}/).filter(p => p.trim()).map(p => `<p>${esc(p).replace(/\n/g, "<br>\n")}</p>`).join("\n"))
+    : src.replace(/\r\n?/g, "\n").split(/\n{2,}/).map(p => p.replace(/\n/g, "  \n")).join("\n\n");
+  return { name: base + "." + t, blob: new Blob([out], { type: { html: "text/html", md: "text/markdown", txt: "text/plain" }[t] + ";charset=utf-8" }) };
+}
+
+// ----- downloads
+function save(blob, name) {
+  const a = document.createElement("a"), url = URL.createObjectURL(blob);
+  a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+async function download(f) {
+  if (!f?.outputs.length) return;
+  if (f.outputs.length === 1) return save(f.outputs[0].blob, f.outputs[0].name);
+  save(await zipFile(f.outputs), f.name.replace(/\.[^.]+$/, "") + ".zip");
+}
+async function downloadAll() {
+  const outs = [], seen = new Set();
+  for (const f of files) for (const o of f.outputs) {
+    let n = o.name, i = 2;
+    while (seen.has(n)) n = o.name.replace(/(\.[^.]+)?$/, ` (${i++})$1`);
+    seen.add(n); outs.push({ ...o, name: n });
+  }
+  if (outs.length) { status("Packing zip…"); save(await zipFile(outs), "converted.zip"); status(`Saved ${outs.length} files as converted.zip.`); }
+}
+
+// Store-only ZIP: the outputs are already compressed formats, so deflating them again buys little.
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c; } return t; })();
+function crc32(b) { let c = ~0; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return ~c >>> 0; }
+async function zipFile(entries) {
+  const enc = new TextEncoder(), parts = [], central = [];
+  let off = 0;
+  const d = new Date(), dosTime = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1),
+    dosDate = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+  for (const e of entries) {
+    const data = new Uint8Array(await e.blob.arrayBuffer()), name = enc.encode(e.name), crc = crc32(data);
+    if (off + data.length > 0xffffffff) throw new Error("Too much for one zip; download files one by one");
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true);
+    h.setUint16(10, dosTime, true); h.setUint16(12, dosDate, true); h.setUint32(14, crc, true);
+    h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true);
+    parts.push(h.buffer, name, data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+    c.setUint16(12, dosTime, true); c.setUint16(14, dosDate, true); c.setUint32(16, crc, true);
+    c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true);
+    c.setUint32(42, off, true);
+    central.push(c.buffer, name);
+    off += 30 + name.length + data.length;
+  }
+  const size = central.reduce((n, b) => n + b.byteLength, 0), end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true);
+  end.setUint32(12, size, true); end.setUint32(16, off, true);
+  return new Blob([...parts, ...central, end.buffer], { type: "application/zip" });
+}
+
+// ----- boot: find out which formats this browser's canvas can encode
+(async () => {
+  const c = document.createElement("canvas"); c.width = c.height = 2;
+  const probe = type => new Promise(r => c.toBlob(b => r(!!b && b.type === type), type, .8));
+  [CAN.webp, CAN.avif] = await Promise.all([probe("image/webp"), probe("image/avif")]);
+  render();
+})();
+render();
+</script>
+</body>
+</html>

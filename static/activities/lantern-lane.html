@@ -1,0 +1,1323 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Lantern Lane · Practice Center</title>
+<link rel="icon" type="image/png" href="../img/favicon.png">
+<style>
+/* Lantern Lane runs inside the dashboard's iframe (the Lantern Lane tab), so it owns its styles. The page chrome
+   is the dashboard's Blend look (system font, neutral greys, crest red as the one accent, 5px corners); the room
+   itself is pixel art drawn in code from the same colours. It follows pc.theme: dark is the room at night. */
+:root{
+  --bg:#15171A; --bg-2:#1A1D20; --panel:#1D2024; --panel-2:#24282D;
+  --line:#2B2F35; --line-2:#3A3F47; --fg:#E7E9EC; --muted:#9AA2AC; --dim:#7D8691;
+  --accent:#d71f2b; --accent-text:#ff6b72; --accent-ink:#fff; --accent-soft:rgba(215,31,43,.14);
+  --ok:#3ecf8e; --warn:#f2c14e; --bad:#ff5d6c; --stage:#101215;
+  --f-body:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --f-mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+@media (prefers-color-scheme: light){ :root:not([data-theme="dark"]){
+  --bg:#FFFFFF; --bg-2:#F6F7F8; --panel:#FFFFFF; --panel-2:#F3F4F6;
+  --line:#E4E6E9; --line-2:#C9CDD3; --fg:#1C2024; --muted:#5F6873; --dim:#6E7781;
+  --accent:#c8141f; --accent-text:#a3101a; --accent-ink:#fff; --accent-soft:rgba(200,20,31,.12);
+  --ok:#056a41; --warn:#7c5704; --bad:#a51a32; --stage:#F3F4F6;
+  color-scheme:light;
+}}
+:root[data-theme="light"]{
+  --bg:#FFFFFF; --bg-2:#F6F7F8; --panel:#FFFFFF; --panel-2:#F3F4F6;
+  --line:#E4E6E9; --line-2:#C9CDD3; --fg:#1C2024; --muted:#5F6873; --dim:#6E7781;
+  --accent:#c8141f; --accent-text:#a3101a; --accent-ink:#fff; --accent-soft:rgba(200,20,31,.12);
+  --ok:#056a41; --warn:#7c5704; --bad:#a51a32; --stage:#F3F4F6;
+  color-scheme:light;
+}
+:root[data-theme="dark"]{ color-scheme:dark; }
+
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0; color:var(--fg); background:var(--bg); font:14px/1.45 var(--f-body); -webkit-font-smoothing:antialiased; overflow:hidden}
+button,input,select{font:inherit; color:inherit}
+[hidden]{display:none!important}
+
+/* ---------- app frame: bar on top, stage + side panel below ---------- */
+.ll-app{display:grid; grid-template-rows:auto minmax(0,1fr); grid-template-columns:minmax(0,1fr); height:100%}
+.ll-bar{display:flex; align-items:center; gap:10px; padding:8px 12px; border-bottom:1px solid var(--line); background:var(--bg); min-width:0}
+.ll-where{min-width:0; display:flex; align-items:baseline; gap:8px; flex:1}
+.ll-where b{font:600 15px/1.2 var(--f-body); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.ll-where span{color:var(--muted); font-size:12.5px; white-space:nowrap}
+.ll-acts{display:flex; gap:6px; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none}
+.ll-acts::-webkit-scrollbar{display:none}
+.ll-btn{display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line-2); background:transparent; border-radius:4px;
+  padding:6px 10px; font:500 13px/1.2 var(--f-body); cursor:pointer; white-space:nowrap}
+.ll-btn:hover{background:var(--panel-2); border-color:var(--muted)}
+.ll-btn[aria-pressed="true"]{border-color:var(--accent); color:var(--accent-text); background:var(--accent-soft)}
+.ll-btn.main{background:var(--accent); border-color:var(--accent); color:var(--accent-ink); font-weight:600}
+.ll-btn.main:hover{background:color-mix(in srgb, var(--accent) 86%, #000)}
+.ll-btn[disabled]{opacity:.5; cursor:not-allowed}
+.ll-btn svg{width:15px; height:15px; flex:none}
+.ll-btn:focus-visible,.ll-chip:focus-visible,.ll-card:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+.ll-coins{display:inline-flex; align-items:center; gap:5px; font:600 13px/1 var(--f-body); font-variant-numeric:tabular-nums;
+  border:1px solid var(--line); border-radius:4px; padding:6px 9px; white-space:nowrap}
+.ll-coins i{width:10px; height:10px; background:#f2c14e; box-shadow:inset -2px -2px 0 #c98a5a; display:inline-block}
+
+.ll-body{position:relative; display:flex; min-height:0; min-width:0}
+.ll-stage{position:relative; flex:1; min-width:0; display:grid; place-items:center; background:var(--stage); overflow:hidden; touch-action:none}
+/* absolute, so its pixel size never widens the page; resize() centres it in the space above the HUD or sheet */
+#llCanvas{display:block; image-rendering:pixelated; cursor:pointer; position:absolute; left:50%; top:50%; transform:translate(-50%,-50%)}
+.ll-stage.decor #llCanvas{cursor:crosshair}
+
+/* ---------- HUD over the stage ---------- */
+.ll-hud{position:absolute; left:10px; right:10px; bottom:10px; display:flex; gap:8px; align-items:flex-end; justify-content:space-between; pointer-events:none}
+.ll-hud > *{pointer-events:auto}
+.ll-emotes{display:flex; gap:4px; background:var(--panel); border:1px solid var(--line); border-radius:5px; padding:4px}
+.ll-emo{width:30px; height:30px; border:0; border-radius:4px; background:transparent; cursor:pointer; font:600 14px/1 var(--f-body); color:var(--fg)}
+.ll-emo:hover{background:var(--panel-2)}
+.ll-focus{background:var(--panel); border:1px solid var(--line); border-radius:5px; padding:8px 10px; display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+.ll-focus b{font:600 13px/1 var(--f-body)}
+.ll-focus .ll-clock{font:600 18px/1 var(--f-mono); font-variant-numeric:tabular-nums; color:var(--accent-text)}
+.ll-chip{border:1px solid var(--line-2); background:transparent; border-radius:4px; padding:4px 8px; font:500 12.5px/1.2 var(--f-body); cursor:pointer}
+.ll-chip:hover{background:var(--panel-2)}
+.ll-chip[aria-pressed="true"]{border-color:var(--accent); background:var(--accent-soft); color:var(--accent-text)}
+.ll-held{background:var(--panel); border:1px solid var(--accent); border-radius:5px; padding:6px 8px; display:flex; gap:6px; align-items:center; font-size:12.5px}
+.ll-held b{font-weight:600; margin-right:4px}
+.ll-tip{position:absolute; top:10px; left:50%; transform:translateX(-50%); background:var(--panel); border:1px solid var(--line);
+  border-radius:5px; padding:6px 10px; font-size:12.5px; color:var(--muted); pointer-events:none; white-space:nowrap}
+
+/* ---------- side panel (a bottom sheet on phones) ---------- */
+.ll-panel{width:360px; flex:none; border-left:1px solid var(--line); background:var(--bg); display:flex; flex-direction:column; min-height:0}
+.ll-ph{display:flex; align-items:center; gap:8px; padding:10px 12px; border-bottom:1px solid var(--line)}
+.ll-ph h2{font:600 15px/1.2 var(--f-body); margin:0; flex:1}
+.ll-x{border:0; background:transparent; width:28px; height:28px; border-radius:4px; cursor:pointer; color:var(--muted); font-size:18px; line-height:1}
+.ll-x:hover{background:var(--panel-2); color:var(--fg)}
+.ll-pb{overflow-y:auto; padding:12px; flex:1; min-height:0}
+.ll-tabs{display:flex; gap:4px; overflow-x:auto; padding-bottom:8px; scrollbar-width:thin}
+.ll-tabs .ll-chip{white-space:nowrap}
+.ll-row{display:flex; gap:8px; align-items:center; margin-bottom:10px}
+.ll-search{flex:1; min-width:0; border:1px solid var(--line-2); border-radius:4px; background:var(--panel); padding:6px 9px; font-size:13px}
+.ll-search:focus{outline:2px solid var(--accent); outline-offset:-1px; border-color:transparent}
+select.ll-search{flex:none}
+.ll-grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(98px, 1fr)); gap:8px}
+.ll-card{position:relative; display:grid; gap:4px; justify-items:center; text-align:center; border:1px solid var(--line); border-radius:5px;
+  background:var(--panel); padding:8px 6px; cursor:pointer}
+.ll-card:hover{border-color:var(--line-2); background:var(--panel-2)}
+.ll-card[aria-pressed="true"]{border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent)}
+.ll-card img{width:64px; height:64px; image-rendering:pixelated; object-fit:contain}
+.ll-card .n{font:500 12px/1.25 var(--f-body); min-height:2.5em}
+.ll-card .p{font:600 12px/1 var(--f-body); color:var(--muted); font-variant-numeric:tabular-nums}
+.ll-card .p.own{color:var(--ok)}
+.ll-card .q{position:absolute; top:5px; right:6px; font:600 11px/1 var(--f-body); color:var(--muted)}
+.ll-detail{display:grid; grid-template-columns:96px 1fr; gap:12px; align-items:center; border:1px solid var(--line); border-radius:5px; padding:10px; margin-bottom:12px; background:var(--bg-2)}
+.ll-detail img{width:96px; height:96px; image-rendering:pixelated; object-fit:contain}
+.ll-detail b{display:block; font:600 14px/1.3 var(--f-body)}
+.ll-detail .m{color:var(--muted); font-size:12.5px; margin:2px 0 8px}
+.ll-detail .ll-btns{display:flex; gap:6px; flex-wrap:wrap}
+.ll-empty{color:var(--dim); font-size:13px; padding:12px 0}
+.ll-h3{font:600 12px/1 var(--f-body); color:var(--muted); margin:14px 0 8px}
+.ll-h3:first-child{margin-top:0}
+
+
+.ll-look{display:grid; grid-template-columns:120px 1fr; gap:14px; align-items:start}
+.ll-look canvas{width:120px; height:180px; image-rendering:pixelated; background:var(--bg-2); border:1px solid var(--line); border-radius:5px}
+.ll-sw{display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px}
+.ll-sw button{width:26px; height:26px; border-radius:4px; border:1px solid var(--line-2); cursor:pointer; padding:0}
+.ll-sw button[aria-pressed="true"]{outline:2px solid var(--accent); outline-offset:2px}
+.ll-sw .ll-chip{width:auto; height:auto}
+
+/* ---------- sign-in gate ---------- */
+
+.ll-toast{position:fixed; left:50%; bottom:24px; transform:translateX(-50%); z-index:60; max-width:min(420px, calc(100% - 32px));
+  background:var(--panel); color:var(--fg); border:1px solid var(--line); border-radius:5px; padding:10px 14px; font-size:13.5px;
+  opacity:0; pointer-events:none; transition:opacity .2s}
+.ll-toast.on{opacity:1}
+.ll-toast.bad{border-left:3px solid var(--bad)}
+
+@media (max-width:640px){
+  .ll-bar{gap:8px; padding:6px 8px}
+  .ll-where{flex:1 1 auto}
+  .ll-acts{flex:none}
+  .ll-btn .t{display:none}
+  .ll-btn{padding:7px 9px}
+  .ll-coins{display:none}   /* the dashboard's header already shows coins on phones */
+  .ll-body{display:block}
+  .ll-stage{position:absolute; inset:0}
+  .ll-panel{position:absolute; left:0; right:0; bottom:0; width:auto; height:58%; border-left:0; border-top:1px solid var(--line);
+    border-radius:8px 8px 0 0; z-index:4; box-shadow:0 -8px 24px rgba(0,0,0,.25)}
+  .ll-hud{left:6px; right:6px; bottom:6px}
+  .ll-look{grid-template-columns:90px 1fr}
+  .ll-look canvas{width:90px; height:135px}
+}
+@media (prefers-reduced-motion: reduce){ .ll-toast{transition:none} }
+.ll-rooms{list-style:none; margin:0; padding:0; display:grid; gap:6px}
+.ll-room{display:flex; align-items:center; gap:10px; border:1px solid var(--line); border-radius:5px; padding:8px 10px; background:var(--panel)}
+.ll-room .t{flex:1; min-width:0}
+.ll-room b{display:block; font:600 13.5px/1.3 var(--f-body); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.ll-room span{color:var(--muted); font-size:12px}
+.ll-room .live{color:var(--ok)}
+.ll-room.cur{border-color:var(--accent)}
+.ll-join{display:grid; gap:10px}
+.ll-join p{margin:0; color:var(--muted); font-size:13px}
+.ll-join input{width:100%; font:inherit; font-size:14px; padding:8px 10px; border:1px solid var(--line); border-radius:5px; background:var(--bg-2); color:inherit}
+</style>
+</head>
+<body>
+<div class="ll-app">
+  <header class="ll-bar">
+    <div class="ll-where"><b id="llRoomName">Lantern Lane</b><span id="llRoomSub"></span></div>
+    <div class="ll-acts" role="toolbar" aria-label="Lantern Lane">
+      <button class="ll-btn" type="button" data-ll="home" hidden aria-label="My room" title="Go to your room"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11 12 4l8 7v9H4z"/><path d="M10 20v-5h4v5"/></svg><span class="t">My room</span></button>
+      <button class="ll-btn" type="button" data-ll="visit" aria-label="Visit" title="Visit other rooms"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.4"/><path d="M3 20c0-3.3 2.7-5.6 6-5.6s6 2.3 6 5.6"/><path d="M16 5.2a3.2 3.2 0 0 1 0 6.1M18 14.9c2 .7 3 2.5 3 5.1"/></svg><span class="t">Visit</span></button>
+      <button class="ll-btn" type="button" data-ll="decor" aria-label="Decorate" title="Move and place furniture"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16M6 20v-7h12v7M8 13V9a4 4 0 0 1 8 0v4"/></svg><span class="t">Decorate</span></button>
+      <button class="ll-btn" type="button" data-ll="shop" aria-label="Shop" title="Buy things for your room"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16l-1.5 12h-13z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/></svg><span class="t">Shop</span></button>
+      <button class="ll-btn" type="button" data-ll="look" aria-label="Look" title="Change how you look"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="t">Look</span></button>
+    </div>
+    <span class="ll-coins" id="llCoinBox" title="Your coins"><i aria-hidden="true"></i><span id="llCoins">0</span></span>
+  </header>
+  <div class="ll-body">
+    <div class="ll-stage" id="llStage">
+      <canvas id="llCanvas" aria-label="Your study room. Click the floor to walk, click a seat to sit." role="img"></canvas>
+      <div class="ll-tip" id="llTip" hidden></div>
+      <div class="ll-hud">
+        <div class="ll-emotes" id="llEmotes" role="group" aria-label="Emotes">
+          <button class="ll-emo" type="button" data-emo="wave" title="Wave">Hi</button>
+          <button class="ll-emo" type="button" data-emo="heart" title="Heart">♥</button>
+          <button class="ll-emo" type="button" data-emo="star" title="Star">★</button>
+          <button class="ll-emo" type="button" data-emo="book" title="Studying">✎</button>
+          <button class="ll-emo" type="button" data-emo="idea" title="Idea">!</button>
+          <button class="ll-emo" type="button" data-emo="zzz" title="Break">z</button>
+        </div>
+        <div id="llHudRight"></div>
+      </div>
+    </div>
+    <aside class="ll-panel" id="llPanel" hidden aria-label="Panel">
+      <div class="ll-ph"><h2 id="llPanelTitle"></h2><button class="ll-x" type="button" data-ll="close" aria-label="Close">×</button></div>
+      <div class="ll-pb" id="llPanelBody"></div>
+    </aside>
+  </div>
+</div>
+<div class="ll-toast" id="llToast" role="status"></div>
+
+<script src="../server/math.js"></script>
+<script src="../server/fsrs.js"></script>
+<script src="../server/server.js"></script>
+<script src="../server/api.js"></script>
+<script src="../online.js" data-use="rooms"></script>
+<script>
+(() => {
+"use strict";
+
+/* ================= theme (the dashboard keeps its choice in localStorage) ================= */
+const root = document.documentElement;
+const readTheme = () => { try { const t = localStorage.getItem("pc.theme"); if (t === "light" || t === "dark") return t; } catch (e) {} return ""; };
+const isDark = () => { const t = readTheme(); return t ? t === "dark" : !matchMedia("(prefers-color-scheme: light)").matches; };
+const applyTheme = () => { const t = readTheme(); t ? root.dataset.theme = t : delete root.dataset.theme; dirty = true; };
+let dirty = true;
+applyTheme();
+addEventListener("storage", e => { if (e.key === "pc.theme") applyTheme(); });
+matchMedia("(prefers-color-scheme: light)").addEventListener?.("change", applyTheme);
+
+/* ================= helpers ================= */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const fmt = n => Math.round(n).toLocaleString("en-US");
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let toastTimer = 0;
+function toast(text, bad) {
+  const el = $("#llToast"); el.textContent = text; el.classList.toggle("bad", !!bad); el.classList.add("on");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("on"), 3200);
+}
+async function api(method, path, body) {
+  const res = await fetch(path, { method, cache: "no-store", credentials: "same-origin",
+    headers: method === "GET" ? {} : { "Content-Type": "application/json", "X-PC": "1" },
+    body: method === "GET" ? undefined : JSON.stringify(body || {}) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { const err = new Error(data.error || `Something went wrong (${res.status}).`); err.status = res.status; err.data = data; throw err; }
+  return data;
+}
+
+/* ================= Practice Center colours (the only ones the art uses) ================= */
+const INK = "#1c2024", GRAPH = "#2b2f35", SLATE = "#5f6873", STEEL = "#9aa2ac", CHALK = "#e4e6e9", PAPER = "#f6f7f8", WHITE = "#ffffff",
+  CREST = "#c8141f", ROSE = "#ff6b72", GOLD = "#f2c14e", EMER = "#3ecf8e", FOREST = "#056a41", DIAM = "#7fb2ff", PLAT = "#6fe0d0",
+  SCHOL = "#c79bff", BRONZE = "#c98a5a", SILVER = "#c3ccd6", OAK = "#b9814f", WALNUT = "#6b4a35", BIRCH = "#dcc49a",
+  SKY = "#d6e5fb", BUTTER = "#f7ebc6", BLUSH = "#f1d3d5", MINT = "#cdeedd";
+const hx = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const rgb = (r, g, b) => "#" + [r, g, b].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
+/* f < 1 darkens toward black, f > 1 lightens toward white */
+const shade = (h, f) => { const [r, g, b] = hx(h); return f <= 1 ? rgb(r * f, g * f, b * f) : rgb(r + (255 - r) * (f - 1), g + (255 - g) * (f - 1), b + (255 - b) * (f - 1)); };
+const mix = (a, b, t) => { const A = hx(a), B = hx(b); return rgb(A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t); };
+const lum = h => { const [r, g, b] = hx(h); return (0.299 * r + 0.587 * g + 0.114 * b) / 255; };
+const pal = m => ({ m, d: shade(m, .74), dd: shade(m, .52), l: shade(m, 1.22), ll: shade(m, 1.45) });
+const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+const BOOKC = [CREST, DIAM, GOLD, EMER, SCHOL, CHALK, BRONZE, PLAT, ROSE, SLATE];
+
+/* ================= canvas + pixel helpers ================= */
+const mk = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
+function outline(cv, color = INK) {
+  const ctx = cv.getContext("2d"), w = cv.width, h = cv.height, src = ctx.getImageData(0, 0, w, h).data;
+  const on = (x, y) => x >= 0 && y >= 0 && x < w && y < h && src[(y * w + x) * 4 + 3] > 0;
+  ctx.fillStyle = color;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++)
+    if (!on(x, y) && (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1))) ctx.fillRect(x, y, 1, 1);
+}
+/* 3x5 letters for the club banner and flag */
+const FONT = { P:"111101111100100", R:"111101110101101", A:"010101111101101", C:"111100100100111", T:"111010010010010",
+  I:"111010010010111", E:"111100110100111" };
+function letters(p, text, x, y, c) {
+  for (const ch of text) { const g = FONT[ch]; if (g) for (let i = 0; i < 15; i++) if (g[i] === "1") p(c, x + i % 3, y + (i / 3 | 0)); x += 4; }
+}
+
+/* ================= the room ================= */
+const T = 16;
+let RW = 14, RH = 10, WALLR = 2, DOORX = 1;
+const PX = () => RW * T, PY = () => RH * T;
+
+/* ================= furniture art =================
+   One entry per kind: h is the sprite's height (its bottom sits on the bottom of its footprint), draw(p, c, r, it, w)
+   paints it, front() paints the part that covers someone sitting in it, lift is how high a table's top is (so a mug
+   sits on it), sit nudges a seated avatar, rot lists the facings a seat can turn to, light makes it glow at night.
+   r: 0 faces you, 1 faces left, 2 faces away, 3 faces right. */
+const mir = (p, w) => (c, x, y, ww = 1, hh = 1) => p(c, w - x - ww, y, ww, hh);
+function pot(p, c, y = 14, h = 8) { p(c.m, 4, y, 8, h); p(c.l, 3, y - 1, 10, 2); p(c.d, 4, y + h - 2, 8, 2); }
+function bookRow(p, x0, x1, yb, seed) {
+  let x = x0, s = seed;
+  while (x < x1) { s = (s * 1103515245 + 12345) >>> 0; const w = 1 + (s >> 8) % 2, h = 4 + (s >> 12) % 3, col = BOOKC[(s >> 16) % BOOKC.length];
+    if (x + w > x1) break; p(col, x, yb - h, w, h); if (w > 1) p(shade(col, .8), x + w - 1, yb - h, 1, h); x += w + ((s >> 20) % 4 === 0 ? 1 : 0); }
+}
+function seatSide(p, c, w, r, draw) { draw(r === 1 ? p : mir(p, w)); }
+
+const K = {
+  /* ---------- seating ---------- */
+  chair: { h: 24, rot: [0, 1, 2, 3], sit: 0,
+    draw(p, c, r, it, w) {
+      if (r === 0) { p(c.d, 3, 2, 10, 11); p(c.m, 4, 3, 8, 8); p(c.l, 5, 4, 6, 1); p(c.l, 3, 13, 10, 3); p(c.m, 3, 16, 10, 2); p(c.dd, 3, 18, 2, 6); p(c.dd, 11, 18, 2, 6); }
+      else if (r === 2) { p(c.l, 3, 12, 10, 4); p(c.m, 3, 16, 10, 2); p(c.dd, 3, 18, 2, 6); p(c.dd, 11, 18, 2, 6); }
+      else seatSide(p, c, w, r, q => { q(c.l, 3, 13, 10, 3); q(c.m, 3, 16, 10, 2); q(c.d, 11, 2, 3, 16); q(c.m, 12, 3, 1, 12); q(c.dd, 3, 18, 2, 6); q(c.dd, 11, 18, 2, 6); });
+    },
+    front(p, c, r) { if (r === 2) { p(c.d, 3, 4, 10, 10); p(c.m, 4, 5, 8, 7); } } },
+  stool: { h: 20, rot: [0, 1, 2, 3], sit: -2,
+    draw(p, c) { p(c.l, 3, 8, 10, 3); p(c.m, 3, 11, 10, 2); p(c.dd, 4, 13, 2, 7); p(c.dd, 10, 13, 2, 7); p(c.d, 5, 16, 6, 1); } },
+  armchair: { h: 24, rot: [0, 2], sit: 1,
+    draw(p, c, r) {
+      if (r === 0) { p(c.d, 1, 3, 14, 11); p(c.m, 2, 4, 12, 8); p(c.l, 3, 5, 10, 1); }
+      p(c.d, 0, 11, 3, 10); p(c.d, 13, 11, 3, 10); p(c.l, 0, 11, 3, 1); p(c.l, 13, 11, 3, 1);
+      p(c.l, 3, 13, 10, 3); p(c.m, 3, 16, 10, 4); p(c.dd, 0, 20, 16, 2); p(c.dd, 1, 22, 2, 2); p(c.dd, 13, 22, 2, 2);
+    },
+    front(p, c, r) { if (r === 2) { p(c.d, 1, 6, 14, 9); p(c.m, 2, 7, 12, 6); } } },
+  sofa: { h: 24, rot: [0, 2], sit: 1,
+    draw(p, c, r) {
+      if (r === 0) { p(c.d, 1, 3, 30, 11); p(c.m, 2, 4, 28, 8); p(c.l, 3, 5, 26, 1); }
+      p(c.d, 0, 10, 4, 11); p(c.d, 28, 10, 4, 11); p(c.l, 0, 10, 4, 1); p(c.l, 28, 10, 4, 1);
+      p(c.l, 4, 12, 12, 4); p(c.l, 16, 12, 12, 4); p(c.m, 4, 16, 24, 4); p(c.d, 16, 12, 1, 8);
+      p(c.dd, 0, 20, 32, 2); p(c.dd, 1, 22, 2, 2); p(c.dd, 29, 22, 2, 2);
+    },
+    front(p, c, r) { if (r === 2) { p(c.d, 1, 6, 30, 9); p(c.m, 2, 7, 28, 6); } } },
+  beanbag: { h: 18, rot: [0, 1, 2, 3], sit: 4,
+    draw(p, c) { p(c.d, 1, 7, 14, 10); p(c.m, 2, 5, 12, 11); p(c.l, 3, 6, 8, 3); p(c.ll, 4, 6, 3, 1); p(c.d, 6, 9, 5, 2); p(c.dd, 2, 16, 12, 1); } },
+  cushion: { h: 12, rot: [0, 1, 2, 3], sit: 6,
+    draw(p, c) { p(c.d, 1, 6, 14, 5); p(c.m, 2, 4, 12, 6); p(c.l, 3, 4, 10, 2); p(c.d, 7, 6, 2, 2); } },
+  gamer: { h: 28, rot: [0, 2], sit: -1,
+    draw(p, c, r) {
+      if (r === 0) { p(INK, 3, 0, 10, 16); p(c.m, 4, 1, 8, 13); p(c.l, 7, 1, 2, 13); p(INK, 5, 2, 6, 2); }
+      p(INK, 1, 12, 2, 6); p(INK, 13, 12, 2, 6); p(c.l, 2, 14, 12, 3); p(c.m, 2, 17, 12, 2);
+      p(GRAPH, 7, 19, 2, 5); p(GRAPH, 2, 24, 12, 2); p(INK, 2, 26, 2, 2); p(INK, 7, 26, 2, 2); p(INK, 12, 26, 2, 2);
+    },
+    front(p, c, r) { if (r === 2) { p(INK, 3, 2, 10, 14); p(c.m, 4, 3, 8, 11); p(c.l, 7, 3, 2, 11); } } },
+
+  /* ---------- desks and tables ---------- */
+  desk: { h: 24, lift: 14, draw(p, c, r, it, w) {
+    p(c.l, 0, 4, w, 8); p(c.ll, 0, 4, w, 1); p(c.m, 0, 12, w, 4); p(c.d, 20, 12, 9, 4); p(c.ll, 24, 13, 2, 1);
+    p(c.dd, 1, 16, 2, 8); p(c.dd, w - 3, 16, 2, 8); p(c.d, 3, 12, 1, 6); p(c.d, w - 4, 12, 1, 6); } },
+  studydesk: { h: 28, lift: 15, draw(p, c, r, it, w) {
+    p(c.d, 0, 0, w, 2); p(c.m, 0, 2, 2, 7); p(c.m, w - 2, 2, 2, 7); p(c.dd, 2, 2, w - 4, 7); bookRow(p, 3, 14, 9, hash(it.id)); p(c.m, 15, 2, 1, 7);
+    p(c.l, 0, 9, w, 6); p(c.ll, 0, 9, w, 1); p(c.m, 0, 15, w, 4); p(c.d, 20, 15, 11, 13); p(c.m, 21, 19, 9, 1); p(c.m, 21, 23, 9, 1);
+    p(c.ll, 24, 17, 3, 1); p(c.ll, 24, 21, 3, 1); p(c.ll, 24, 25, 3, 1); p(c.dd, 1, 19, 2, 9); } },
+  standdesk: { h: 30, lift: 21, draw(p, c, r, it, w) {
+    p(c.l, 0, 4, w, 7); p(c.ll, 0, 4, w, 1); p(c.m, 0, 11, w, 3); p(GRAPH, 3, 14, 2, 14); p(GRAPH, w - 5, 14, 2, 14);
+    p(GRAPH, 1, 27, 6, 3); p(GRAPH, w - 7, 27, 6, 3); p(INK, w - 9, 12, 4, 1); p(EMER, w - 8, 12, 1, 1); } },
+  sidetable: { h: 20, lift: 12, draw(p, c) { p(c.l, 1, 3, 14, 6); p(c.ll, 1, 3, 14, 1); p(c.m, 1, 9, 14, 3); p(c.dd, 2, 12, 2, 8); p(c.dd, 12, 12, 2, 8); } },
+  coffeetable: { h: 14, lift: 8, draw(p, c, r, it, w) { p(c.l, 0, 1, w, 6); p(c.ll, 0, 1, w, 1); p(c.m, 0, 7, w, 3); p(c.dd, 1, 10, 2, 4); p(c.dd, w - 3, 10, 2, 4); } },
+  roundtable: { h: 20, lift: 13, draw(p, c) { p(c.l, 3, 2, 10, 7); p(c.l, 1, 3, 14, 5); p(c.ll, 4, 2, 8, 1); p(c.m, 2, 8, 12, 2); p(c.dd, 7, 10, 2, 8); p(c.d, 4, 18, 8, 2); } },
+
+  /* ---------- storage ---------- */
+  bookshelf: { h: 30, draw(p, c, r, it, w) {
+    p(c.m, 0, 0, w, 30); p(c.l, 0, 0, w, 2); p(c.dd, 2, 3, w - 4, 25);
+    for (const y of [11, 19, 27]) { bookRow(p, 3, w - 3, y, hash(it.id + y)); p(c.m, 1, y, w - 2, 1); }
+    p(c.d, 0, 28, w, 2); } },
+  bookcase: { h: 30, draw(p, c, r, it, w) { K.bookshelf.draw(p, c, r, it, w); p(c.m, 15, 2, 2, 26); } },
+  cubby: { h: 20, lift: 16, draw(p, c) {
+    p(c.l, 0, 1, 16, 3); p(c.ll, 0, 1, 16, 1); p(c.m, 0, 4, 16, 16); p(c.dd, 2, 6, 5, 5); p(c.dd, 9, 6, 5, 5); p(c.dd, 2, 13, 5, 5); p(c.dd, 9, 13, 5, 5);
+    p(CHALK, 3, 8, 3, 3); p(CREST, 10, 15, 3, 3); p(GOLD, 10, 8, 2, 3); p(DIAM, 3, 15, 3, 3); } },
+  dresser: { h: 22, lift: 18, draw(p, c, r, it, w) {
+    p(c.l, 0, 1, w, 4); p(c.ll, 0, 1, w, 1); p(c.m, 0, 5, w, 15); for (const y of [10, 15]) p(c.d, 1, y, w - 2, 1);
+    for (const y of [7, 12, 17]) { p(c.ll, 7, y, 3, 1); p(c.ll, w - 10, y, 3, 1); } p(c.dd, 1, 20, 3, 2); p(c.dd, w - 4, 20, 3, 2); } },
+  cabinet: { h: 24, lift: 20, draw(p, c) {
+    p(c.l, 1, 1, 14, 3); p(c.m, 1, 4, 14, 20); p(c.d, 2, 6, 12, 8); p(c.d, 2, 15, 12, 8); p(c.m, 3, 7, 10, 6); p(c.m, 3, 16, 10, 6);
+    p(STEEL, 6, 9, 4, 1); p(STEEL, 6, 18, 4, 1); p(PAPER, 6, 7, 4, 1); p(PAPER, 6, 16, 4, 1); } },
+  locker: { h: 30, draw(p, c) {
+    p(c.m, 1, 0, 14, 30); p(c.l, 1, 0, 1, 30); p(c.d, 14, 0, 1, 30); for (const y of [3, 5, 7]) p(c.dd, 4, y, 8, 1);
+    p(STEEL, 11, 14, 2, 5); p(CHALK, 5, 10, 4, 2); for (const y of [23, 25]) p(c.dd, 4, y, 8, 1); } },
+
+  /* ---------- beds ---------- */
+  bed: { h: 36, draw(p, c) {
+    p(WALNUT, 0, 0, 16, 10); p(shade(WALNUT, 1.25), 1, 1, 14, 2); p(CHALK, 1, 10, 14, 23); p(WHITE, 3, 10, 10, 5); p(PAPER, 3, 14, 10, 1);
+    p(c.m, 1, 17, 14, 15); p(c.l, 1, 17, 14, 2); p(c.d, 1, 30, 14, 2); p(c.d, 8, 19, 1, 11);
+    p(WALNUT, 0, 32, 16, 4); p(shade(WALNUT, .7), 0, 35, 16, 1); } },
+
+  /* ---------- lighting ---------- */
+  floorlamp: { h: 32, light: { x: 8, y: 6, r: 44, c: BUTTER }, draw(p, c) {
+    p(c.d, 2, 7, 12, 1); p(c.m, 3, 0, 10, 7); p(c.l, 4, 1, 4, 2); p(BUTTER, 5, 8, 6, 1); p(GRAPH, 7, 8, 2, 20); p(GRAPH, 4, 28, 8, 3); } },
+  lantern: { h: 26, light: { x: 8, y: 8, r: 40, c: "" }, draw(p, c) {
+    p(GRAPH, 5, 0, 6, 1); p(c.m, 3, 1, 10, 13); p(c.l, 5, 3, 6, 9); p(c.ll, 6, 4, 3, 6); p(c.d, 3, 5, 10, 1); p(c.d, 3, 9, 10, 1);
+    p(GRAPH, 5, 14, 6, 1); p(WALNUT, 7, 15, 2, 9); p(WALNUT, 4, 24, 8, 2); } },
+
+  /* ---------- plants (c is the pot) ---------- */
+  fern: { h: 22, draw(p, c) { p(FOREST, 5, 2, 6, 11); p(EMER, 6, 1, 4, 5); p(EMER, 1, 5, 5, 3); p(EMER, 10, 5, 5, 3); p(FOREST, 0, 8, 5, 3); p(FOREST, 11, 8, 5, 3); p(EMER, 3, 8, 10, 5); p(shade(EMER, 1.3), 6, 3, 2, 2); pot(p, c); } },
+  cactus: { h: 22, draw(p, c) { p(EMER, 6, 2, 4, 12); p(EMER, 3, 6, 2, 5); p(EMER, 11, 5, 2, 5); p(EMER, 5, 9, 1, 2); p(EMER, 10, 8, 1, 2); p(FOREST, 8, 3, 1, 10); p(FOREST, 4, 7, 1, 3); p(ROSE, 7, 1, 2, 1); pot(p, c); } },
+  monstera: { h: 26, draw(p, c) {
+    p(FOREST, 7, 9, 2, 9); p(FOREST, 1, 3, 7, 6); p(EMER, 2, 4, 5, 4); p(FOREST, 8, 0, 7, 7); p(EMER, 9, 1, 5, 5); p(FOREST, 0, 9, 7, 5); p(EMER, 1, 10, 5, 3);
+    p(FOREST, 9, 8, 7, 6); p(EMER, 10, 9, 5, 4); p(FOREST, 4, 5, 1, 2); p(FOREST, 11, 2, 1, 3); pot(p, c, 18, 8); } },
+  snakeplant: { h: 26, draw(p, c) { for (const [x, y] of [[3, 6], [5, 2], [8, 0], [10, 4], [12, 7]]) { p(FOREST, x, y, 2, 19 - y); p(EMER, x, y + 1, 1, 17 - y); p(GOLD, x + 1, y + 2, 1, 2); } pot(p, c, 18, 8); } },
+  flowers: { h: 22, draw(p, c) {
+    p(FOREST, 5, 6, 1, 8); p(FOREST, 8, 4, 1, 10); p(FOREST, 11, 7, 1, 7); p(EMER, 6, 10, 2, 2); p(EMER, 9, 9, 2, 2);
+    for (const [x, y] of [[4, 4], [7, 2], [10, 5]]) { p(c.m, x, y, 3, 3); p(c.l, x, y, 2, 1); p(GOLD, x + 1, y + 1, 1, 1); }
+    pot(p, pal(SLATE)); } },
+  bonsai: { h: 20, draw(p, c) {
+    p(WALNUT, 7, 8, 2, 7); p(WALNUT, 5, 10, 2, 1); p(WALNUT, 9, 9, 3, 1); p(FOREST, 1, 4, 7, 5); p(EMER, 2, 4, 5, 3); p(FOREST, 8, 2, 7, 6); p(EMER, 9, 2, 5, 4);
+    p(c.m, 2, 15, 12, 5); p(c.l, 1, 14, 14, 2); } },
+  tree: { h: 32, draw(p, c) {
+    p(WALNUT, 7, 12, 2, 12); p(FOREST, 2, 2, 12, 12); p(EMER, 3, 1, 9, 9); p(EMER, 1, 5, 4, 5); p(EMER, 11, 4, 4, 6); p(shade(EMER, 1.3), 5, 3, 3, 2); p(FOREST, 6, 8, 3, 2);
+    pot(p, c, 24, 8); } },
+
+  /* ---------- desk items: drawn small, on a table or the floor ---------- */
+  desklamp: { h: 16, small: 1, light: { x: 11, y: 9, r: 26, c: BUTTER }, draw(p, c) { p(c.m, 3, 13, 7, 3); p(c.d, 5, 7, 2, 6); p(c.d, 6, 5, 5, 2); p(c.m, 9, 4, 5, 4); p(c.l, 10, 4, 2, 1); p(BUTTER, 10, 8, 3, 1); } },
+  laptop: { h: 16, small: 1, light: { x: 8, y: 7, r: 14, c: DIAM }, draw(p, c) { p(c.m, 3, 2, 10, 9); p(GRAPH, 4, 3, 8, 7); p(DIAM, 5, 4, 3, 1); p(EMER, 5, 6, 5, 1); p(CHALK, 5, 8, 4, 1); p(c.l, 1, 11, 14, 3); p(c.d, 1, 13, 14, 1); } },
+  books: { h: 16, small: 1, draw(p, c) { p(c.m, 2, 12, 12, 3); p(PAPER, 13, 12, 1, 3); p(CHALK, 3, 9, 10, 3); p(c.d, 3, 9, 1, 3); p(c.l, 4, 6, 9, 3); p(PAPER, 12, 6, 1, 3); } },
+  mug: { h: 16, small: 1, draw(p, c) { p(c.m, 5, 8, 6, 7); p(c.l, 5, 8, 6, 1); p(c.m, 11, 10, 2, 1); p(c.m, 12, 11, 1, 2); p(c.m, 11, 13, 2, 1); p(WALNUT, 6, 8, 4, 1); p(CHALK, 7, 4, 1, 2); p(CHALK, 8, 2, 1, 2); } },
+  succulent: { h: 16, small: 1, draw(p, c) { p(c.m, 5, 11, 6, 5); p(c.l, 4, 10, 8, 2); p(EMER, 4, 6, 8, 4); p(FOREST, 6, 8, 4, 2); p(shade(EMER, 1.3), 7, 5, 2, 2); p(PLAT, 4, 7, 1, 1); p(PLAT, 11, 7, 1, 1); } },
+  clock: { h: 16, small: 1, draw(p, c) { p(c.m, 3, 4, 3, 2); p(c.m, 10, 4, 3, 2); p(c.m, 4, 6, 8, 8); p(PAPER, 5, 7, 6, 6); p(INK, 8, 8, 1, 3); p(INK, 8, 10, 2, 1); p(c.d, 4, 14, 2, 2); p(c.d, 10, 14, 2, 2); } },
+  globe: { h: 16, small: 1, draw(p, c) { p(c.m, 5, 14, 6, 2); p(c.m, 7, 12, 2, 2); p(DIAM, 4, 2, 8, 9); p(EMER, 5, 4, 3, 3); p(EMER, 8, 7, 3, 2); p(shade(DIAM, 1.3), 5, 3, 2, 1); p(c.d, 12, 3, 1, 8); } },
+  pencils: { h: 16, small: 1, draw(p, c) { p(GOLD, 6, 3, 1, 6); p(CREST, 8, 2, 1, 7); p(DIAM, 10, 4, 1, 5); p(INK, 6, 2, 1, 1); p(INK, 8, 1, 1, 1); p(INK, 10, 3, 1, 1); p(c.m, 5, 8, 7, 8); p(c.l, 5, 8, 7, 1); } },
+  trophy: { h: 16, small: 1, draw(p, c) { p(c.m, 4, 1, 8, 6); p(c.m, 2, 2, 2, 3); p(c.m, 12, 2, 2, 3); p(c.l, 5, 2, 2, 4); p(c.m, 7, 7, 2, 3); p(c.d, 5, 10, 6, 1); p(WALNUT, 4, 11, 8, 5); p(GOLD, 6, 13, 4, 1); } },
+  candle: { h: 16, small: 1, light: { x: 8, y: 4, r: 22, c: GOLD }, draw(p, c) { p(GOLD, 7, 2, 2, 3); p(BUTTER, 7, 3, 1, 1); p(INK, 8, 5, 1, 1); p(c.m, 6, 6, 4, 8); p(c.l, 6, 6, 4, 1); p(STEEL, 4, 14, 8, 2); } },
+  radio: { h: 16, small: 1, draw(p, c) { p(STEEL, 12, 1, 1, 5); p(c.m, 2, 6, 12, 9); p(c.l, 2, 6, 12, 1); p(c.d, 3, 8, 5, 5); p(INK, 4, 9, 1, 1); p(INK, 6, 9, 1, 1); p(INK, 4, 11, 1, 1); p(INK, 6, 11, 1, 1); p(CHALK, 9, 8, 4, 2); p(CREST, 10, 8, 1, 2); p(INK, 9, 11, 1, 1); p(INK, 12, 11, 1, 1); } },
+  photo: { h: 16, small: 1, draw(p, c) { p(c.m, 4, 2, 8, 11); p(SKY, 5, 3, 6, 6); p(EMER, 5, 7, 6, 2); p(GOLD, 9, 4, 1, 1); p(c.d, 7, 13, 2, 3); } },
+  hourglass: { h: 16, small: 1, draw(p, c) { p(c.m, 4, 1, 8, 2); p(c.m, 4, 13, 8, 2); p(c.m, 4, 3, 1, 10); p(c.m, 11, 3, 1, 10); p(SKY, 5, 3, 6, 10); p(GOLD, 6, 3, 4, 2); p(GOLD, 7, 5, 2, 1); p(GOLD, 8, 7, 1, 3); p(GOLD, 6, 11, 4, 2); } },
+  snowglobe: { h: 16, small: 1, draw(p, c) { p(SKY, 4, 2, 8, 9); p(shade(SKY, 1.3), 5, 3, 2, 1); p(FOREST, 7, 5, 2, 4); p(EMER, 6, 7, 4, 2); p(WHITE, 5, 5, 1, 1); p(WHITE, 10, 4, 1, 1); p(WHITE, 9, 8, 1, 1); p(c.m, 3, 11, 10, 4); p(c.l, 3, 11, 10, 1); } },
+  cube: { h: 16, small: 1, draw(p) { p(WHITE, 4, 4, 8, 2); p(CREST, 4, 6, 4, 4); p(GOLD, 8, 6, 4, 4); p(EMER, 4, 10, 4, 4); p(DIAM, 8, 10, 4, 4); p(INK, 8, 6, 1, 8); p(INK, 4, 10, 8, 1); } },
+  menorah: { h: 16, small: 1, light: { x: 8, y: 3, r: 22, c: GOLD }, draw(p, c) {
+    p(c.m, 3, 14, 10, 2); p(c.m, 7, 9, 2, 5); p(c.m, 0, 8, 16, 2);
+    for (const x of [0, 2, 4, 6, 9, 11, 13, 15]) { p(PAPER, x, 5, 1, 3); p(GOLD, x, 4, 1, 1); } p(c.m, 7, 4, 2, 4); p(PAPER, 7, 2, 2, 2); p(GOLD, 7, 1, 2, 1); } },
+
+  /* ---------- tech and hobbies ---------- */
+  tv: { h: 30, light: { x: 16, y: 10, r: 30, c: DIAM }, draw(p, c, r, it, w) {
+    p(INK, 3, 2, 26, 15); p(GRAPH, 4, 3, 24, 13); p(SKY, 5, 4, 22, 6); p(EMER, 5, 10, 22, 5); p(GOLD, 20, 5, 3, 3); p(FOREST, 9, 9, 6, 2);
+    p(INK, 13, 17, 6, 2); p(c.m, 0, 19, w, 9); p(c.l, 0, 19, w, 2); p(c.d, 2, 22, 13, 5); p(c.d, 17, 22, 13, 5); p(c.dd, 1, 28, 3, 2); p(c.dd, w - 4, 28, 3, 2); } },
+  pcdesk: { h: 32, light: { x: 16, y: 6, r: 30, c: DIAM }, draw(p, c, r, it, w) {
+    p(INK, 7, 0, 18, 11); p(GRAPH, 8, 1, 16, 8); p(EMER, 9, 2, 7, 1); p(DIAM, 9, 4, 11, 1); p(SCHOL, 9, 6, 6, 1); p(INK, 15, 11, 2, 2);
+    p(INK, 27, 2, 5, 11); p(CREST, 28, 4, 3, 1); p(DIAM, 28, 6, 3, 1); p(SCHOL, 28, 8, 3, 1);
+    p(c.l, 0, 13, w, 6); p(c.ll, 0, 13, w, 1); p(GRAPH, 8, 14, 13, 2); p(GRAPH, 23, 14, 2, 2); p(c.m, 0, 19, w, 4); p(c.dd, 1, 23, 2, 9); p(c.dd, w - 3, 23, 2, 9); } },
+  arcade: { h: 32, light: { x: 8, y: 11, r: 26, c: EMER }, draw(p, c) {
+    p(c.m, 1, 0, 14, 32); p(c.d, 13, 0, 2, 32); p(GOLD, 2, 1, 12, 4); p(c.dd, 3, 2, 8, 2); p(INK, 3, 6, 10, 9); p(GRAPH, 4, 7, 8, 7); p(EMER, 6, 9, 2, 2); p(CREST, 9, 11, 1, 1); p(GOLD, 5, 12, 1, 1);
+    p(c.d, 0, 16, 16, 4); p(c.l, 0, 16, 16, 1); p(INK, 4, 14, 1, 3); p(CREST, 3, 13, 3, 2); p(GOLD, 9, 17, 2, 1); p(DIAM, 12, 17, 2, 1); p(c.dd, 2, 21, 12, 11); p(GOLD, 7, 24, 2, 2); } },
+  piano: { h: 30, draw(p, c, r, it, w) {
+    p(c.m, 0, 0, w, 22); p(c.l, 0, 0, w, 3); p(c.d, 0, 11, w, 2); p(PAPER, 10, 4, 12, 6); p(INK, 12, 6, 3, 1); p(INK, 17, 7, 3, 1);
+    p(WHITE, 1, 13, w - 2, 5); for (let x = 3; x < w - 2; x += 4) p(INK, x, 13, 2, 3); p(c.d, 0, 18, w, 4); p(c.dd, 2, 22, 3, 8); p(c.dd, w - 5, 22, 3, 8); p(GOLD, 14, 27, 4, 1); } },
+  guitar: { h: 28, draw(p, c) {
+    p(WALNUT, 6, 0, 4, 3); p(WALNUT, 7, 3, 2, 10); p(c.m, 4, 12, 8, 3); p(c.m, 3, 15, 10, 10); p(c.l, 4, 15, 2, 6); p(INK, 7, 17, 2, 2); p(INK, 6, 22, 4, 1);
+    p(CHALK, 8, 3, 1, 19); p(GRAPH, 3, 25, 10, 2); p(GRAPH, 4, 27, 2, 1); p(GRAPH, 10, 27, 2, 1); } },
+  speaker: { h: 24, lift: 20, draw(p, c) { p(c.m, 2, 2, 12, 22); p(c.l, 2, 2, 12, 1); p(c.d, 4, 12, 8, 8); p(INK, 6, 14, 4, 4); p(c.d, 5, 5, 6, 5); p(INK, 7, 6, 2, 2); } },
+  fridge: { h: 24, lift: 20, draw(p, c) { p(c.m, 1, 2, 14, 22); p(c.l, 1, 2, 14, 2); p(c.d, 1, 9, 14, 1); p(STEEL, 12, 5, 1, 3); p(STEEL, 12, 12, 1, 5); p(CREST, 4, 13, 2, 2); p(GOLD, 6, 16, 2, 2); p(c.d, 1, 23, 14, 1); } },
+  vending: { h: 32, light: { x: 6, y: 12, r: 28, c: SKY }, draw(p, c) {
+    p(c.m, 0, 0, 16, 32); p(c.l, 0, 0, 16, 2); p(SKY, 2, 3, 9, 20);
+    for (const [y, cs] of [[5, [CREST, GOLD, EMER]], [10, [DIAM, SCHOL, CREST]], [15, [GOLD, EMER, ROSE]]]) cs.forEach((col, i) => p(col, 3 + i * 3, y, 2, 3));
+    p(c.d, 12, 5, 3, 9); p(CHALK, 12, 6, 3, 2); p(INK, 2, 25, 9, 4); p(c.dd, 0, 30, 16, 2); } },
+  telescope: { h: 30, draw(p, c) {
+    p(GRAPH, 3, 18, 1, 12); p(GRAPH, 12, 18, 1, 12); p(GRAPH, 7, 18, 2, 12); p(INK, 6, 14, 4, 4);
+    p(c.m, 2, 10, 4, 4); p(c.m, 5, 8, 4, 4); p(c.m, 8, 6, 4, 4); p(c.m, 11, 4, 4, 4); p(c.l, 6, 8, 6, 1); p(DIAM, 14, 4, 2, 4); } },
+  record: { h: 26, draw(p, c) {
+    p(INK, 2, 6, 12, 4); p(GRAPH, 3, 6, 8, 3); p(INK, 4, 6, 6, 2); p(CREST, 6, 6, 2, 1); p(STEEL, 12, 4, 1, 4);
+    p(c.m, 1, 10, 14, 16); p(c.l, 1, 10, 14, 2); p(c.dd, 3, 13, 10, 11); [INK, CREST, GOLD, INK, DIAM, INK].forEach((col, i) => p(col, 4 + i, 14, 1, 10)); } },
+
+  /* ---------- pets (c is the coat) ---------- */
+  cat: { h: 16, draw(p, c) { p(c.m, 4, 8, 10, 6); p(c.l, 5, 8, 6, 2); p(c.m, 2, 6, 5, 5); p(c.m, 2, 5, 1, 1); p(c.m, 6, 5, 1, 1); p(INK, 3, 8, 1, 1); p(INK, 5, 8, 1, 1); p(ROSE, 4, 9, 1, 1); p(c.d, 9, 9, 1, 4); p(c.d, 11, 9, 1, 4); p(c.m, 13, 12, 3, 2); p(c.m, 15, 10, 1, 2); } },
+  dog: { h: 18, draw(p, c) { p(c.m, 4, 8, 10, 7); p(c.l, 5, 8, 7, 2); p(c.d, 4, 15, 2, 3); p(c.d, 11, 15, 2, 3); p(c.m, 1, 4, 6, 6); p(c.d, 1, 4, 2, 5); p(c.l, 0, 7, 3, 2); p(INK, 0, 7, 1, 1); p(INK, 4, 6, 1, 1); p(c.m, 13, 5, 2, 4); p(CREST, 5, 9, 1, 3); p(GOLD, 5, 12, 1, 1); } },
+  fishtank: { h: 22, lift: 18, light: { x: 8, y: 8, r: 18, c: "" }, draw(p, c) {
+    p(GRAPH, 1, 2, 14, 1); p(shade(c.m, 1.35), 1, 3, 14, 2); p(c.m, 1, 5, 14, 8); p(BIRCH, 1, 12, 14, 2); p(FOREST, 12, 7, 1, 5); p(EMER, 3, 9, 1, 3);
+    p(GOLD, 4, 6, 3, 2); p(CREST, 7, 7, 1, 1); p(ROSE, 9, 9, 3, 2); p(WALNUT, 1, 14, 14, 8); p(shade(WALNUT, 1.25), 1, 14, 14, 1); } },
+  birdcage: { h: 30, draw(p, c) {
+    p(c.m, 7, 0, 2, 2); p(c.m, 4, 2, 8, 2); p(SKY, 3, 4, 10, 11); for (let x = 2; x <= 13; x += 3) p(c.m, x, 4, 1, 12); p(c.m, 2, 15, 12, 2);
+    p(EMER, 6, 8, 4, 3); p(GOLD, 10, 9, 1, 1); p(INK, 8, 8, 1, 1); p(c.d, 7, 17, 2, 11); p(c.d, 4, 28, 8, 2); } },
+  bunny: { h: 16, draw(p, c) { p(c.m, 3, 1, 2, 6); p(c.m, 5, 1, 2, 6); p(ROSE, 3, 2, 1, 3); p(c.m, 2, 6, 6, 5); p(c.m, 5, 8, 9, 6); p(c.l, 6, 8, 5, 2); p(INK, 3, 8, 1, 1); p(WHITE, 13, 9, 2, 2); } },
+  hamster: { h: 18, draw(p, c) {
+    p(STEEL, 1, 2, 14, 1); for (let x = 1; x <= 14; x += 3) p(STEEL, x, 2, 1, 10); p(STEEL, 9, 4, 6, 6); p(SKY, 10, 5, 4, 4);
+    p(c.m, 3, 8, 5, 3); p(c.l, 4, 8, 2, 1); p(INK, 3, 9, 1, 1); p(SLATE, 1, 12, 14, 6); p(BIRCH, 2, 12, 12, 2); } },
+
+  /* ---------- rugs (flat, under everything) ---------- */
+  rug: { floor: 1, draw(p, c, r, it, w, h) { p(c.d, 1, 1, w - 2, h - 2); p(c.m, 2, 2, w - 4, h - 4); p(c.l, 4, 4, w - 8, h - 8); p(c.m, 5, 5, w - 10, h - 10); for (let y = 2; y < h - 2; y += 2) { p(CHALK, 0, y); p(CHALK, w - 1, y); } } },
+  rugstripe: { floor: 1, draw(p, c, r, it, w, h) { p(c.m, 1, 1, w - 2, h - 2); for (let y = 3; y < h - 2; y += 5) { p(CHALK, 1, y, w - 2, 2); } p(c.d, 1, 1, w - 2, 1); p(c.d, 1, h - 2, w - 2, 1); } },
+  rugcheck: { floor: 1, draw(p, c, r, it, w, h) { for (let y = 1; y < h - 1; y += 4) for (let x = 1; x < w - 1; x += 4) p(((x + y - 2) / 4) % 2 ? CHALK : c.m, x, y, Math.min(4, w - 1 - x), Math.min(4, h - 1 - y)); } },
+  roundrug: { floor: 1, draw(p, c, r, it, w, h) {
+    const cx = w / 2, cy = h / 2;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const d = ((x + .5 - cx) / (cx - .5)) ** 2 + ((y + .5 - cy) / (cy - 1)) ** 2;
+      if (d <= 1) p(d > .72 ? c.d : d > .5 ? c.m : d > .3 ? c.l : c.m, x, y); } } },
+  runner: { floor: 1, draw(p, c, r, it, w, h) { p(c.m, 0, 2, w, h - 4); p(c.d, 0, 2, w, 1); p(c.d, 0, h - 3, w, 1); for (let x = 4; x < w - 2; x += 8) { p(CHALK, x + 1, 6, 2, 4); p(CHALK, x, 7, 4, 2); } } },
+  crestrug: { floor: 1, draw(p, c, r, it, w, h) {
+    p(c.m, 1, 1, w - 2, h - 2); p(GOLD, 2, 2, w - 4, 1); p(GOLD, 2, h - 3, w - 4, 1); p(GOLD, 2, 2, 1, h - 4); p(GOLD, w - 3, 2, 1, h - 4);
+    const x = w / 2 - 6, y = 7; p(GOLD, x, y, 12, 9); p(GOLD, x + 1, y + 9, 10, 4); p(GOLD, x + 3, y + 13, 6, 3); p(GOLD, x + 5, y + 16, 2, 2);
+    p(c.m, x + 1, y + 1, 10, 8); p(c.m, x + 2, y + 9, 8, 4); p(c.m, x + 4, y + 13, 4, 2); letters(p, "PC", x + 3, y + 3, CHALK); } },
+
+  /* ---------- wall art: top-left is 4px below the ceiling ---------- */
+  wallclock: { wall: 1, h: 14, draw(p, c) { p(c.m, 3, 1, 10, 12); p(c.m, 2, 2, 12, 10); p(PAPER, 4, 3, 8, 8); p(INK, 8, 4, 1, 4); p(INK, 8, 7, 3, 1); p(CREST, 7, 7, 1, 1); } },
+  shelf: { wall: 1, h: 18, draw(p, c, r, it) { bookRow(p, 1, 9, 13, hash(it.id)); p(FOREST, 10, 7, 4, 4); p(EMER, 11, 6, 2, 2); p(CHALK, 11, 10, 3, 3); p(c.m, 0, 13, 16, 2); p(c.d, 2, 15, 1, 3); p(c.d, 13, 15, 1, 3); } },
+  pennant: { wall: 1, h: 16, draw(p, c) { for (let i = 0; i < 6; i++) p(c.m, 2, 2 + i * 2, 12 - i * 2, 2); p(c.l, 2, 2, 12, 1); p(WALNUT, 1, 1, 1, 14); p(CHALK, 4, 5, 2, 2); } },
+  lights: { wall: 1, h: 12, light: "string", draw(p, c, r, it, w) {
+    for (let x = 0; x < w; x++) { const y = 2 + Math.round(Math.sin(x / w * Math.PI) * 4); p(GRAPH, x, y); if (x % 4 === 2) { p(x % 8 === 2 ? c.m : CHALK, x - 1, y + 1, 2, 2); } } } },
+  mirror: { wall: 1, h: 20, draw(p, c) { p(c.m, 3, 0, 10, 20); p(SKY, 4, 1, 8, 18); p(WHITE, 5, 2, 1, 5); p(WHITE, 6, 3, 1, 3); p(shade(SKY, .9), 4, 15, 8, 4); } },
+  whiteboard: { wall: 1, h: 18, draw(p, c, r, it, w) { p(SILVER, 0, 0, w, 15); p(WHITE, 1, 1, w - 2, 13); p(DIAM, 3, 3, 9, 1); p(CREST, 3, 5, 14, 1); p(EMER, 3, 7, 7, 1); p(INK, 20, 3, 1, 8); p(INK, 20, 10, 8, 1); p(CREST, 21, 9, 2, 1); p(CREST, 23, 7, 2, 1); p(CREST, 25, 5, 2, 1); p(SLATE, 4, 15, 24, 2); p(CREST, 6, 14, 3, 1); p(DIAM, 10, 14, 3, 1); } },
+  corkboard: { wall: 1, h: 16, draw(p, c, r, it, w) { p(c.m, 0, 0, w, 16); p(BRONZE, 1, 1, w - 2, 14); p(BUTTER, 3, 3, 6, 5); p(SKY, 12, 2, 6, 6); p(PAPER, 21, 4, 7, 6); p(MINT, 6, 9, 5, 5); p(CREST, 5, 3, 1, 1); p(CREST, 14, 2, 1, 1); p(GOLD, 24, 4, 1, 1); p(SLATE, 22, 6, 5, 1); p(SLATE, 22, 8, 4, 1); } },
+  chalkboard: { wall: 1, h: 16, draw(p, c, r, it, w) { p(c.m, 0, 0, w, 16); p(GRAPH, 1, 1, w - 2, 13); p(CHALK, 3, 3, 1, 5); p(CHALK, 4, 3, 2, 1); p(CHALK, 4, 5, 2, 1); p(CHALK, 4, 7, 2, 1); p(CHALK, 8, 5, 3, 1); p(CHALK, 13, 4, 1, 4); p(CHALK, 15, 4, 1, 4); p(CHALK, 14, 5, 1, 1); p(CHALK, 18, 3, 3, 1); p(CHALK, 18, 4, 1, 2); p(CHALK, 18, 6, 3, 1); p(CHALK, 22, 9, 6, 1); p(c.l, 2, 14, w - 4, 2); p(CHALK, 6, 14, 2, 1); } },
+  periodic: { wall: 1, h: 16, draw(p, c, r, it, w) {
+    p(PAPER, 0, 1, w, 14); const rows = ["1000000000000000001", "1100000000001111111", "1100000000001111111", "1111111111111111111", "1111111111111111111"];
+    const cols = [CREST, GOLD, EMER, DIAM, SCHOL, PLAT, ROSE, BRONZE];
+    rows.forEach((row, y) => [...row].forEach((v, x) => { if (v === "1") p(cols[(x < 2 ? 0 : x < 12 ? 2 + (x % 3) : 5 + (x % 3)) % cols.length], 1 + Math.round(x * 1.58), 2 + y * 2, 1, 1); }));
+    p(SLATE, 6, 13, 20, 1); } },
+  diploma: { wall: 1, h: 14, draw(p, c) { p(c.m, 1, 1, 14, 12); p(PAPER, 2, 2, 12, 10); p(SLATE, 4, 4, 8, 1); p(SLATE, 4, 6, 8, 1); p(SLATE, 5, 8, 4, 1); p(CREST, 10, 8, 3, 3); p(GOLD, 11, 9, 1, 1); } },
+  calendar: { wall: 1, h: 16, draw(p, c) { p(c.m, 3, 1, 10, 3); p(PAPER, 3, 4, 10, 11); for (let y = 6; y < 14; y += 2) for (let x = 4; x < 12; x += 2) p(CHALK, x, y); p(CREST, 8, 9, 2, 2); p(GRAPH, 5, 0, 1, 2); p(GRAPH, 10, 0, 1, 2); } },
+  crestflag: { wall: 1, h: 20, draw(p, c) { p(WALNUT, 1, 0, 14, 1); p(c.m, 3, 1, 10, 16); p(c.m, 3, 17, 4, 2); p(c.m, 9, 17, 4, 2); p(GOLD, 3, 1, 10, 1); letters(p, "PC", 5, 6, c.m === INK ? GOLD : CHALK); p(GOLD, 5, 13, 6, 1); } },
+  banner: { wall: 1, h: 16, draw(p, c, r, it, w) { p(c.m, 0, 2, w, 11); p(GOLD, 0, 2, w, 1); p(GOLD, 0, 12, w, 1); p(c.m, 0, 13, 3, 2); p(c.m, w - 3, 13, 3, 2); letters(p, "PRACTICE", 1, 5, c.m === INK ? GOLD : CHALK); } },
+  poster: { wall: 1, h: 18, draw(p, c, r, it) {
+    const bg = it.c[0], fg = it.c[1], v = it.v; p(bg, 2, 0, 12, 17); p(shade(bg, lum(bg) > .5 ? .9 : 1.25), 2, 16, 12, 1); p(BUTTER, 2, 0, 2, 1); p(BUTTER, 12, 0, 2, 1);
+    const P = (x, y, w = 1, h = 1) => p(fg, x, y, w, h);
+    if (v === "atom") { P(4, 7, 8, 1); P(4, 9, 8, 1); P(7, 3, 1, 11); P(9, 3, 1, 11); P(5, 4, 1, 2); P(10, 11, 1, 2); P(7, 7, 3, 3); }
+    else if (v === "pi") { P(4, 5, 8, 2); P(6, 7, 1, 6); P(9, 7, 1, 6); P(10, 12, 2, 1); }
+    else if (v === "dna") { for (let y = 2; y < 15; y++) { const o = Math.round(Math.sin(y / 2) * 3); P(8 + o, y); P(7 - o, y); if (y % 3 === 0) P(Math.min(7 - o, 8 + o), y, Math.abs(2 * o) + 1, 1); } }
+    else if (v === "planet") { P(6, 5, 5, 7); P(5, 6, 7, 5); P(3, 9, 11, 1); P(4, 10, 1, 1); P(12, 8, 1, 1); p(shade(fg, 1.3), 7, 6, 2, 1); }
+    else if (v === "crest") { P(4, 3, 8, 6); P(5, 9, 6, 3); P(6, 12, 4, 2); P(7, 14, 2, 1); letters(p, "PC", 5, 4, bg); }
+    else if (v === "mountain") { for (let i = 0; i < 7; i++) P(8 - i, 6 + i, Math.min(12, 1 + i * 2), 1); P(2, 13, 12, 2); p(WHITE, 7, 5, 2, 2); }
+    else if (v === "wave") { for (let x = 3; x < 13; x++) { const y = 9 + Math.round(Math.sin(x / 1.6) * 2); P(x, y, 1, 15 - y); } p(WHITE, 4, 7, 1, 1); }
+    else if (v === "star") { P(7, 3, 2, 3); P(3, 6, 10, 2); P(5, 8, 6, 2); P(4, 10, 3, 2); P(9, 10, 3, 2); P(3, 12, 2, 1); P(11, 12, 2, 1); }
+    else if (v === "note") { P(9, 3, 1, 9); P(10, 3, 2, 1); P(11, 4, 1, 2); P(6, 11, 4, 3); P(5, 12, 1, 1); }
+    else if (v === "chess") { P(6, 3, 4, 3); P(7, 6, 2, 4); P(5, 10, 6, 2); P(4, 12, 8, 2); }
+    else if (v === "bulb") { P(6, 3, 4, 1); P(5, 4, 6, 5); P(6, 9, 4, 2); p(SLATE, 6, 11, 4, 2); p(shade(fg, 1.3), 6, 5, 1, 2); }
+    else if (v === "book") { P(4, 5, 4, 8); P(9, 5, 4, 8); p(shade(fg, 1.4), 5, 6, 2, 1); p(shade(fg, 1.4), 10, 6, 2, 1); P(8, 6, 1, 7); }
+  } },
+  painting: { wall: 1, h: 16, draw(p, c, r, it) {
+    const [a, b, d] = it.c; p(WALNUT, 1, 1, 14, 14); p(GOLD, 1, 1, 14, 1); p(a, 2, 2, 12, 7); p(b, 2, 9, 12, 3); p(d, 2, 12, 12, 2);
+    p(it.v === "night" || it.v === "aurora" ? GOLD : WHITE, 10, 3, 2, 2); if (it.v === "aurora") { p(b, 3, 4, 8, 1); p(shade(b, 1.3), 4, 5, 5, 1); } } },
+  neon: { wall: 1, h: 16, light: { x: 8, y: 8, r: 34, c: "" }, draw(p, c, r, it) {
+    const g = it.c[0], h = shade(g, 1.5), P = (x, y, w = 1, hh = 1) => { p(g, x, y, w, hh); };
+    if (it.v === "heart") { P(3, 4, 4, 2); P(9, 4, 4, 2); P(2, 6, 12, 2); P(3, 8, 10, 2); P(5, 10, 6, 2); P(7, 12, 2, 1); p(h, 4, 5, 1, 1); }
+    else if (it.v === "star") { P(7, 2, 2, 3); P(2, 5, 12, 2); P(4, 7, 8, 2); P(3, 9, 3, 3); P(10, 9, 3, 3); p(h, 7, 3, 1, 1); }
+    else if (it.v === "moon") { P(6, 2, 5, 2); P(4, 4, 3, 8); P(6, 12, 5, 2); P(10, 4, 2, 1); P(10, 11, 2, 1); p(h, 5, 6, 1, 3); }
+    else { P(8, 1, 3, 2); P(7, 3, 3, 2); P(5, 5, 6, 2); P(7, 7, 3, 2); P(6, 9, 3, 2); P(5, 11, 2, 2); p(h, 8, 2, 1, 1); } } },
+  window: { wall: 1, h: 22, light: "window", draw(p, c, r, it) {
+    const [sky, acc] = it.c; p(CHALK, 1, 0, 14, 20); p(sky, 3, 2, 10, 15);
+    if (it.v === "day") { p(WHITE, 4, 5, 4, 1); p(WHITE, 5, 4, 2, 1); p(GOLD, 10, 3, 2, 2); }
+    else if (it.v === "night") { p(acc, 9, 3, 2, 2); p(sky, 10, 3, 1, 1); p(CHALK, 4, 6, 1, 1); p(CHALK, 6, 11, 1, 1); p(CHALK, 11, 9, 1, 1); }
+    else if (it.v === "rain") { for (const [x, y] of [[4, 3], [6, 8], [9, 4], [11, 10], [5, 13], [10, 14]]) p(acc, x, y, 1, 2); }
+    else { for (const [x, y] of [[4, 4], [7, 9], [10, 3], [11, 12], [5, 14], [8, 6]]) p(acc, x, y); p(WHITE, 3, 15, 10, 2); }
+    p(CHALK, 7, 2, 2, 15); p(CHALK, 3, 9, 10, 1); p(WHITE, 0, 19, 16, 3); p(STEEL, 0, 21, 16, 1); } },
+
+  /* ---------- seasonal ---------- */
+  holidaytree: { h: 32, light: { x: 8, y: 14, r: 26, c: GOLD }, draw(p, c) {
+    p(GOLD, 7, 0, 2, 2); p(c.m, 6, 2, 4, 4); p(c.m, 4, 6, 8, 5); p(c.m, 2, 11, 12, 6); p(c.m, 1, 17, 14, 6); p(c.l, 5, 7, 2, 1); p(c.l, 3, 12, 3, 1); p(c.l, 2, 18, 3, 1);
+    p(CREST, 5, 9, 1, 1); p(GOLD, 10, 13, 1, 1); p(DIAM, 4, 19, 1, 1); p(CREST, 11, 20, 1, 1); p(GOLD, 7, 16, 1, 1);
+    p(WALNUT, 7, 23, 2, 3); p(CREST, 4, 26, 8, 6); p(GOLD, 4, 28, 8, 1); } },
+  snowman: { h: 28, draw(p, c) { p(WHITE, 3, 14, 10, 12); p(WHITE, 4, 6, 8, 8); p(CHALK, 3, 24, 10, 2); p(INK, 5, 1, 6, 5); p(INK, 4, 5, 8, 1); p(c.m, 4, 13, 8, 2); p(c.m, 9, 15, 2, 4);
+    p(INK, 6, 8, 1, 1); p(INK, 9, 8, 1, 1); p(BRONZE, 7, 10, 2, 1); p(INK, 8, 17, 1, 1); p(INK, 8, 20, 1, 1); } },
+  pumpkin: { h: 14, draw(p, c) { p(c.m, 2, 5, 12, 9); p(c.m, 3, 4, 10, 1); p(c.d, 5, 5, 1, 9); p(c.d, 10, 5, 1, 9); p(c.l, 3, 6, 2, 3); p(FOREST, 7, 1, 2, 3); p(EMER, 9, 2, 2, 1); } },
+  gifts: { h: 20, draw(p, c) { p(c.m, 1, 8, 10, 12); p(GOLD, 5, 8, 2, 12); p(GOLD, 1, 12, 10, 2); p(GOLD, 4, 6, 4, 2); p(c.l, 1, 8, 10, 1);
+    const o = c.m === CREST ? EMER : CREST; p(CHALK, 10, 12, 6, 8); p(o, 12, 12, 2, 8); p(o, 10, 15, 6, 1); } },
+
+  /* ---------- the club ---------- */
+  coatrack: { h: 32, draw(p, c) { p(c.m, 7, 2, 2, 26); p(c.m, 4, 28, 8, 3); p(c.m, 3, 4, 10, 1); p(c.d, 3, 3, 1, 2); p(c.d, 12, 3, 1, 2); p(CREST, 2, 5, 4, 10); p(CHALK, 3, 6, 1, 1); p(GRAPH, 10, 5, 4, 3); p(GOLD, 11, 8, 2, 7); } },
+  bin: { h: 16, draw(p, c) { p(c.l, 3, 3, 10, 2); p(c.m, 4, 5, 8, 11); p(c.d, 6, 6, 1, 9); p(c.d, 9, 6, 1, 9); p(PAPER, 6, 1, 3, 2); } },
+  easel: { h: 32, draw(p, c) { p(c.m, 3, 6, 2, 26); p(c.m, 11, 6, 2, 26); p(c.d, 7, 2, 2, 28); p(PAPER, 2, 4, 12, 12); p(SKY, 3, 5, 10, 5); p(EMER, 3, 10, 10, 3); p(GOLD, 10, 6, 2, 2); p(c.l, 1, 16, 14, 2); } },
+  cooler: { h: 30, draw(p, c) { p(c.d, 6, 0, 4, 2); p(c.m, 4, 2, 8, 12); p(shade(c.m, 1.3), 5, 3, 3, 9); p(CHALK, 3, 14, 10, 16); p(PAPER, 3, 14, 10, 2); p(CREST, 5, 17, 2, 2); p(DIAM, 9, 17, 2, 2); p(STEEL, 4, 23, 8, 1); } },
+};
+const kindOf = it => K[it.kind] || null;
+const rotList = it => (kindOf(it)?.rot) || [0];
+
+/* ================= sprites (painted once per item and facing) ================= */
+const SPR = new Map();
+function sprite(it, r = 0, part = "draw") {
+  const key = it.id + "|" + r + "|" + part;
+  if (SPR.has(key)) return SPR.get(key);
+  const k = kindOf(it);
+  let out = null;
+  if (k && (part === "draw" || k.front)) {
+    const w = (it.w || 1) * T, h = k.floor ? (it.h || 1) * T : k.h;
+    const cv = mk(w + 2, h + 2), ctx = cv.getContext("2d");
+    const p = (c, x, y, ww = 1, hh = 1) => { ctx.fillStyle = c; ctx.fillRect(x + 1, y + 1, ww, hh); };
+    k[part](p, pal(it.c[0]), r, it, w, h);
+    outline(cv, k.floor ? shade(it.c[0], .45) : INK);
+    out = { img: cv, w, h };
+  }
+  SPR.set(key, out);
+  return out;
+}
+
+/* ================= wallpaper and floors ================= */
+const TILE_CACHE = new Map();
+function wallTile(it) {
+  const key = "w|" + it.id; if (TILE_CACHE.has(key)) return TILE_CACHE.get(key);
+  const W = 32, H = WALLR * T, cv = mk(W, H), ctx = cv.getContext("2d"), c = it.c[0], dark = lum(c) < .35;
+  const a = shade(c, dark ? 1.18 : .9), b = shade(c, dark ? 1.35 : .8);
+  const p = (col, x, y, w = 1, h = 1) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
+  p(c, 0, 0, W, H);
+  const v = it.v;
+  if (v === "stripe") for (let x = 0; x < W; x += 8) p(a, x, 0, 4, H);
+  else if (v === "pinstripe") for (let x = 2; x < W; x += 6) p(a, x, 0, 1, H);
+  else if (v === "dots") for (let y = 3; y < H; y += 8) for (let x = (y % 16 === 3 ? 3 : 7); x < W; x += 8) p(a, x, y, 2, 2);
+  else if (v === "check") for (let y = 0; y < H; y += 8) for (let x = 0; x < W; x += 8) if ((x + y) / 8 % 2) p(a, x, y, 8, 8);
+  else if (v === "brick") { for (let y = 0; y < H; y += 5) { p(b, 0, y, W, 1); for (let x = (y / 5 % 2 ? 4 : 0); x < W; x += 8) p(b, x, y, 1, 5); } }
+  else if (v === "wainscot") { p(a, 0, 17, W, H - 17); p(b, 0, 16, W, 2); for (let x = 3; x < W; x += 8) { p(b, x, 20, 5, 1); p(b, x, 20, 1, 8); } }
+  else if (v === "grid") for (let i = 0; i < Math.max(W, H); i += 4) { p(mix(c, DIAM, .35), i, 0, 1, H); p(mix(c, DIAM, .35), 0, i, W, 1); }
+  else if (v === "diamond") for (let y = 0; y < H; y += 8) for (let x = 0; x < W; x += 8) { p(a, x + 3, y + 1, 2, 1); p(a, x + 2, y + 2, 4, 2); p(a, x + 3, y + 4, 2, 1); }
+  else if (v === "chevron") for (let y = 2; y < H; y += 8) for (let x = 0; x < W; x++) p(a, x, y + Math.abs((x % 8) - 4) / 2 | 0, 1, 2);
+  else if (v === "stars") { for (const [x, y, col] of [[3, 4, GOLD], [12, 11, CHALK], [22, 3, CHALK], [27, 19, GOLD], [8, 23, CHALK], [17, 17, SCHOL]]) { p(col, x, y); if (col === GOLD) { p(col, x - 1, y); p(col, x + 1, y); p(col, x, y - 1); p(col, x, y + 1); } } }
+  TILE_CACHE.set(key, cv); return cv;
+}
+function floorTile(it) {
+  const key = "f|" + it.id; if (TILE_CACHE.has(key)) return TILE_CACHE.get(key);
+  const S = 32, cv = mk(S, S), ctx = cv.getContext("2d"), c = it.c[0], dark = lum(c) < .35;
+  const a = shade(c, dark ? 1.15 : .88), b = shade(c, dark ? 1.3 : .76), l = shade(c, dark ? 1.08 : 1.08);
+  const p = (col, x, y, w = 1, h = 1) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
+  p(c, 0, 0, S, S);
+  const v = it.v;
+  if (v === "planks") for (let y = 0, i = 0; y < S; y += 4, i++) {   // boards a tile pair long, seams staggered
+    const o = [3, 19, 11, 27, 7, 23, 15, 31][i];
+    p(b, 0, y + 3, S, 1); p(b, o, y, 1, 3);
+    p(l, (o + 4) % S, y + 1, 7, 1); p(a, (o + 15) % S, y + 1, 8, 1); p(a, (o + 26) % S, y + 2, 3, 1); }
+  else if (v === "herringbone") for (let y = 0; y < S; y += 4) for (let x = 0; x < S; x += 8) { p(b, x, y + 3, 4, 1); p(b, x + 3, y, 1, 4); p(a, x + 4, y, 4, 4); p(b, x + 4, y, 4, 1); }
+  else if (v === "parquet") for (let y = 0; y < S; y += 8) for (let x = 0; x < S; x += 8) { const hz = ((x + y) / 8) % 2; for (let i = 0; i < 8; i += 2) hz ? p(b, x, y + i, 8, 1) : p(b, x + i, y, 1, 8); p(a, x, y, 8, 1); }
+  else if (v === "tile") { for (let i = 0; i < S; i += 16) { p(b, i, 0, 1, S); p(b, 0, i, S, 1); } p(l, 2, 2, 3, 1); p(l, 18, 18, 3, 1); }
+  else if (v === "checker") for (let y = 0; y < S; y += 16) for (let x = 0; x < S; x += 16) if ((x + y) / 16 % 2) p(lum(c) > .6 ? shade(c, .62) : shade(c, 1.5), x, y, 16, 16);
+  else if (v === "carpet") for (let i = 0; i < 70; i++) { const h = hash(it.id + i); p(h % 2 ? a : l, h % S, (h >> 8) % S); }
+  else if (v === "concrete") { for (let i = 0; i < 40; i++) { const h = hash(it.id + i); p(h % 3 ? a : b, h % S, (h >> 8) % S); } p(b, 0, 0, S, 1); p(b, 0, 0, 1, S); }
+  else if (v === "terrazzo") for (let i = 0; i < 46; i++) { const h = hash(it.id + i), cols = [CREST, GOLD, DIAM, EMER, SLATE, CHALK]; p(cols[(h >> 16) % cols.length], h % S, (h >> 8) % S, 1 + (h >> 20) % 2, 1); }
+  TILE_CACHE.set(key, cv); return cv;
+}
+
+/* ================= avatars ================= */
+const SKIN = ["#f6d0a8", "#e2a878", "#c98a5a", "#8a5a3c", "#5c3b2e"];
+const HAIRC = [GRAPH, WALNUT, OAK, GOLD, CREST, SCHOL, DIAM, CHALK];
+const TOPS = [CREST, INK, CHALK, SLATE, BRONZE, SILVER, GOLD, PLAT, DIAM, EMER, SCHOL, ROSE];
+const HAIRS = ["Short", "Bob", "Long", "Spiky", "Bun", "Buzz"];
+const AV = new Map();
+/* 16 x 26, feet on the bottom row. dir: 0 down, 1 left, 2 up, 3 right; f is the walk frame; sit drops the legs. */
+function avatar(look, dir, f, sit) {
+  const key = [look.skin, look.hair, look.hc, look.top, dir, f, sit].join(",");
+  if (AV.has(key)) return AV.get(key);
+  const cv = mk(18, 28), ctx = cv.getContext("2d");
+  const p0 = (c, x, y, w = 1, h = 1) => { ctx.fillStyle = c; ctx.fillRect(x + 1, y + 1, w, h); };
+  const p = dir === 3 ? mir(p0, 16) : p0;
+  const sk = SKIN[look.skin] || SKIN[0], hc = HAIRC[look.hc] || HAIRC[0], top = TOPS[look.top] || TOPS[0], tD = shade(top, .74), hD = shade(hc, .78);
+  const pants = GRAPH, shoe = INK, side = dir === 1 || dir === 3, back = dir === 2, hs = look.hair;
+  // legs
+  if (!sit) {
+    if (side) { const a = f ? 2 : 0; p(pants, 6 - a / 2, 18, 3, 5); p(shade(pants, .8), 7 + a / 2, 18, 3, 5); p(shoe, 5 - a / 2, 23, 4, 2); p(shoe, 7 + a / 2, 23, 4, 2); }
+    else { const l = f === 1 ? 1 : 0, r = f === 2 ? 1 : 0; p(pants, 5, 18, 3, 5 - l); p(pants, 8, 18, 3, 5 - r); p(shoe, 5, 23 - l, 3, 2); p(shoe, 8, 23 - r, 3, 2); }
+  } else if (dir === 0) { p(pants, 5, 18, 6, 2); p(pants, 5, 20, 2, 2); p(pants, 9, 20, 2, 2); p(shoe, 5, 22, 2, 1); p(shoe, 9, 22, 2, 1); }
+  else if (side) { p(pants, 4, 18, 7, 2); p(shoe, 3, 18, 2, 2); }
+  // body and arms
+  if (side) { p(top, 5, 11, 6, 7); p(tD, 9, 11, 1, 7); const sw = sit ? 0 : (f === 1 ? -1 : f === 2 ? 1 : 0); p(tD, 7 + sw, 12, 2, 5); p(sk, 7 + sw, 17, 2, 1); }
+  else { p(top, 4, 11, 8, 7); p(tD, 4, 17, 8, 1); p(tD, 3, 12, 1, 5); p(tD, 12, 12, 1, 5); p(sk, 3, 17, 1, 1); p(sk, 12, 17, 1, 1); if (!back && look.top === 0) { p(CHALK, 9, 13, 2, 2); } }
+  // head
+  if (side) { p(sk, 4, 3, 8, 8); p(INK, 5, 7, 1, 1); p(shade(sk, .88), 5, 9, 1, 1); p(sk, 3, 7, 1, 2); }
+  else { p(sk, 4, 3, 8, 8); if (!back) { p(INK, 6, 7, 1, 2); p(INK, 9, 7, 1, 2); p(shade(sk, .86), 5, 9, 1, 1); p(shade(sk, .86), 10, 9, 1, 1); } }
+  // hair
+  if (hs === 5) { if (side) { p(hc, 5, 2, 7, 2); p(hc, 9, 4, 3, 2); } else { p(hc, 4, 2, 8, 2); if (back) p(hc, 4, 4, 8, 3); } }
+  else if (side) {
+    p(hc, 5, 1, 7, 2); p(hc, 4, 2, 8, 2); p(hc, 9, 4, 3, 3 + (hs === 1 ? 3 : 0)); p(hD, 10, 5, 2, 2);
+    if (hs === 2) p(hc, 9, 4, 4, 10); if (hs === 3) { p(hc, 6, 0, 1, 1); p(hc, 9, 0, 1, 1); } if (hs === 4) p(hc, 8, -1, 4, 3);
+  } else if (back) {
+    p(hc, 4, 1, 8, 9); p(hc, 3, 2, 10, 6); p(hD, 4, 8, 8, 1);
+    if (hs === 1) p(hc, 3, 8, 10, 3); if (hs === 2) p(hc, 3, 8, 10, 7); if (hs === 3) { p(hc, 4, 0, 1, 1); p(hc, 7, 0, 2, 1); p(hc, 11, 0, 1, 1); } if (hs === 4) p(hc, 6, -1, 4, 3);
+  } else {
+    p(hc, 4, 1, 8, 3); p(hc, 3, 2, 1, 5); p(hc, 12, 2, 1, 5); p(hc, 4, 4, 3, 1); p(hc, 9, 4, 2, 1); p(shade(hc, 1.25), 6, 2, 3, 1);
+    if (hs === 1) { p(hc, 3, 7, 2, 4); p(hc, 11, 7, 2, 4); } if (hs === 2) { p(hc, 2, 5, 2, 10); p(hc, 12, 5, 2, 10); }
+    if (hs === 3) { p(hc, 4, 0, 1, 1); p(hc, 7, 0, 2, 1); p(hc, 11, 0, 1, 1); } if (hs === 4) p(hc, 6, -1, 4, 3);
+  }
+  outline(cv);
+  AV.set(key, cv);
+  return cv;
+}
+
+/* ================= state ================= */
+const S = {
+  me: null, cat: [], byId: new Map(), cats: [], owned: null, balance: 0,
+  myLayout: null, look: { skin: 0, hair: 0, hc: 0, top: 0 },
+  room: "", layout: null, commons: null, rv: 0,
+  pos: { x: 1, y: 2 }, at: { x: 1, y: 2 }, path: [], dir: 0, walkT: 0, sit: null, sitting: false,
+  others: new Map(), emote: "", emoteSeq: 0, emoteAt: 0,
+  focusEnd: 0, focusMins: 25,
+  decor: false, held: null, hover: null,
+  panel: "", shopCat: "Seating", shopQ: "", shopSort: "price", shopSel: "", armed: "",
+  saveTimer: 0, hidden: false,
+};
+const ownedQty = id => S.owned ? (S.owned[id] || 0) : 99;
+const isMine = () => !S.room || S.room === "me";
+const placedQty = id => (S.myLayout?.items || []).filter(p => p.i === id).length;
+
+/* ================= room geometry ================= */
+function footprint(p) { const it = S.byId.get(p.i); return it ? { it, x: p.x, y: p.y, w: it.w || 1, h: it.h || 1 } : null; }
+function solidMap(items) {
+  const solid = new Map(), seats = new Map(), tables = new Set();
+  (items || []).forEach((p, i) => { const f = footprint(p); if (!f || f.it.layer !== "object") return;
+    for (let y = f.y; y < f.y + f.h; y++) for (let x = f.x; x < f.x + f.w; x++) { solid.set(x + "," + y, i); if (f.it.table) tables.add(x + "," + y); if (f.it.seat) seats.set(x + "," + y, i); } });
+  return { solid, seats, tables };
+}
+let GEO = { solid: new Map(), seats: new Map(), tables: new Set() };
+const regeo = () => { GEO = solidMap(S.layout?.items); dirty = true; };
+const walkable = (x, y) => x >= 0 && y >= WALLR && x < RW && y < RH && !GEO.solid.has(x + "," + y);
+
+/* Mirrors lane.check_layout on the server: can `it` go at (x, y), ignoring placed item `skip`? */
+function fits(items, it, x, y, skip = -1) {
+  const w = it.w || 1, h = it.h || 1;
+  if (it.layer === "wall") {
+    if (x < 0 || x + w > RW) return false;
+    for (let c = x; c < x + w; c++) if (c === DOORX) return false;
+    return !items.some((p, i) => { if (i === skip) return false; const f = footprint(p); return f && f.it.layer === "wall" && f.x < x + w && x < f.x + f.w; });
+  }
+  if (x < 0 || y < WALLR || x + w > RW || y + h > RH) return false;
+  const g = solidMap(items.filter((_, i) => i !== skip));
+  if (it.layer === "object") {
+    for (let ty = y; ty < y + h; ty++) for (let tx = x; tx < x + w; tx++) if (g.solid.has(tx + "," + ty) || (tx === DOORX && ty === WALLR)) return false;
+    // a small item left without a table under it would be refused
+    return !items.some((p, i) => { if (i === skip) return false; const f = footprint(p); return f && f.it.layer === "small" && f.x >= x && f.x < x + w && f.y >= y && f.y < y + h && !it.table; });
+  }
+  if (it.layer === "small") {
+    const k = x + "," + y;
+    if (x === DOORX && y === WALLR) return false;
+    if (g.solid.has(k) && !g.tables.has(k)) return false;
+    return !items.some((p, i) => { if (i === skip) return false; const f = footprint(p); return f && f.it.layer === "small" && f.x === x && f.y === y; });
+  }
+  return true;   // rugs lie anywhere on the floor
+}
+
+/* ================= pathfinding (breadth-first on the floor grid) ================= */
+function findPath(sx, sy, tx, ty) {
+  if (sx === tx && sy === ty) return [];
+  const key = (x, y) => x + "," + y, prev = new Map([[key(sx, sy), null]]), q = [[sx, sy]];
+  while (q.length) {
+    const [x, y] = q.shift();
+    for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
+      const nx = x + dx, ny = y + dy, k = key(nx, ny);
+      if (prev.has(k) || !walkable(nx, ny)) continue;
+      prev.set(k, [x, y]);
+      if (nx === tx && ny === ty) { const out = []; let c = [nx, ny]; while (c && !(c[0] === sx && c[1] === sy)) { out.unshift({ x: c[0], y: c[1] }); c = prev.get(key(c[0], c[1])); } return out; }
+      q.push([nx, ny]);
+    }
+  }
+  return null;
+}
+
+/* ================= drawing ================= */
+const cv = $("#llCanvas"), ctx = cv.getContext("2d");
+let world = mk(224, 160), wctx = world.getContext("2d"), lightC = mk(224, 160), lctx = lightC.getContext("2d");
+let scale = 2, dpr = 1;
+function resize() {
+  const st = $("#llStage"), r = st.getBoundingClientRect(), panel = $("#llPanel");
+  dpr = Math.max(1, Math.min(3, devicePixelRatio || 1));
+  // on phones the panel is a sheet over the bottom of the stage: the room goes in the space above it
+  const sheet = !panel.hidden && matchMedia("(max-width:640px)").matches ? panel.getBoundingClientRect().height : 0;
+  const room = (sheet ? r.height - sheet : r.height - 56) - 12;
+  const s = Math.max(1, Math.floor(Math.min((r.width - 12) * dpr / PX(), room * dpr / PY())));
+  scale = s;
+  cv.width = PX() * s; cv.height = PY() * s;
+  cv.style.width = cv.width / dpr + "px"; cv.style.height = cv.height / dpr + "px";
+  cv.style.top = Math.round(6 + room / 2) + "px";
+  if (world.width !== PX() || world.height !== PY()) { world = mk(PX(), PY()); wctx = world.getContext("2d"); lightC = mk(PX(), PY()); lctx = lightC.getContext("2d"); }
+  dirty = true;
+}
+new ResizeObserver(resize).observe($("#llStage"));
+
+function drawRoomBase(g, layout) {
+  const W = PX(), wall = S.byId.get(layout.wall), floor = S.byId.get(layout.floor);
+  if (wall) { const t = wallTile(wall); for (let x = 0; x < W; x += t.width) g.drawImage(t, x, 0); }
+  g.fillStyle = "rgba(0,0,0,.18)"; g.fillRect(0, 0, W, 2);
+  if (floor) { const t = floorTile(floor); for (let y = WALLR * T; y < PY(); y += t.height) for (let x = 0; x < W; x += t.width) g.drawImage(t, x, y); }
+  // skirting board and the floor's shadow under the wall
+  g.fillStyle = CHALK; g.fillRect(0, WALLR * T - 3, W, 3); g.fillStyle = STEEL; g.fillRect(0, WALLR * T - 1, W, 1);
+  g.fillStyle = "rgba(0,0,0,.12)"; g.fillRect(0, WALLR * T, W, 2);
+  // the door
+  const dx = DOORX * T;
+  g.fillStyle = INK; g.fillRect(dx + 1, 3, 14, WALLR * T - 3); g.fillStyle = CHALK; g.fillRect(dx + 2, 4, 12, WALLR * T - 4);
+  g.fillStyle = WALNUT; g.fillRect(dx + 3, 5, 10, WALLR * T - 5); g.fillStyle = shade(WALNUT, 1.2); g.fillRect(dx + 4, 7, 8, 9); g.fillRect(dx + 4, 18, 8, 9);
+  g.fillStyle = GOLD; g.fillRect(dx + 11, 18, 1, 2);
+  g.fillStyle = CREST; g.fillRect(dx + 1, WALLR * T, 14, 3); g.fillStyle = shade(CREST, .7); g.fillRect(dx + 1, WALLR * T + 3, 14, 1);
+}
+
+function seatAt(x, y) { const i = GEO.seats.get(x + "," + y); return i == null ? null : S.layout.items[i]; }
+function drawScene() {
+  const g = wctx, layout = S.layout; if (!layout) return;
+  g.clearRect(0, 0, PX(), PY());
+  drawRoomBase(g, layout);
+  const items = layout.items, held = S.decor && S.held ? S.held : null;
+  // wall art
+  items.forEach(p => { const f = footprint(p); if (!f || f.it.layer !== "wall") return; const s = sprite(f.it); if (s) g.drawImage(s.img, f.x * T - 1, 4 - 1); });
+  // rugs, in order
+  items.forEach(p => { const f = footprint(p); if (!f || f.it.layer !== "floor") return; const s = sprite(f.it); if (s) g.drawImage(s.img, f.x * T - 1, f.y * T - 1); });
+  // everything that stands up, back to front
+  const list = [];
+  items.forEach((p, i) => {
+    const f = footprint(p); if (!f) return;
+    if (f.it.layer === "object") {
+      const base = (f.y + f.h) * T;
+      list.push({ z: base, i, draw: () => { const s = sprite(f.it, p.r); if (s) g.drawImage(s.img, f.x * T - 1, base - s.h - 1); } });
+      if (kindOf(f.it)?.front) list.push({ z: base + .6, draw: () => { const s = sprite(f.it, p.r, "front"); if (s) g.drawImage(s.img, f.x * T - 1, base - s.h - 1); } });
+    } else if (f.it.layer === "small") {
+      const k = f.x + "," + f.y, ti = GEO.tables.has(k) ? GEO.solid.get(k) : null, tbl = ti != null ? footprint(items[ti]) : null;
+      const base = (f.y + 1) * T, lift = tbl ? (kindOf(tbl.it)?.lift || 10) : 2, z = tbl ? (tbl.y + tbl.h) * T + .2 + i * .001 : base - .4;
+      list.push({ z, draw: () => { const s = sprite(f.it); if (s) g.drawImage(s.img, f.x * T - 1, base - lift - s.h - 1); } });
+    }
+  });
+  const people = [...S.others.values()].map(o => ({ o, x: o.rx, y: o.ry, look: o.look, dir: o.d, sit: !!o.s, f: o.walking ? o.frame : 0 }));
+  people.push({ me: 1, x: S.at.x, y: S.at.y, look: S.look, dir: S.dir, sit: S.sitting, f: S.path.length || S.stepT ? (Math.floor(S.walkT * 8) % 2 ? 1 : 2) : 0 });
+  for (const pp of people) {
+    const tx = Math.round(pp.x), ty = Math.round(pp.y), seat = pp.sit ? seatAt(tx, ty) : null, st = seat ? S.byId.get(seat.i) : null;
+    const sy = st ? (kindOf(st)?.sit || 0) : 0;
+    const bx = Math.round(pp.x * T), by = Math.round((pp.y + 1) * T - 1 + sy);
+    pp.px = bx + 8; pp.py = by - 26 - (pp.sit && seat ? 2 : 0);
+    list.push({ z: (ty + 1) * T + (seat ? .3 : -.1), draw: () => {
+      const img = avatar(pp.look, pp.dir, pp.f, pp.sit && !!seat);
+      if (!pp.sit || !seat) { g.fillStyle = "rgba(0,0,0,.18)"; g.fillRect(bx + 3, by - 1, 10, 2); }
+      g.drawImage(img, bx - 1, by - 26 - 1 - (pp.sit && seat ? 2 : 0));
+    } });
+  }
+  S.drawn = people;
+  list.sort((a, b) => a.z - b.z).forEach(d => d.draw());
+  // decorating: the item in hand, green when it fits and red when it doesn't
+  if (held && S.hover) {
+    const it = held.it, w = it.w || 1, h = it.h || 1;
+    const { x, y } = placeAt(it, S.hover.x, S.hover.y), ok = fits(layout.items, it, x, y);
+    S.hoverOk = ok; S.hoverAt = { x, y };
+    g.globalAlpha = .8;
+    if (it.layer === "wall") { const s = sprite(it); if (s) g.drawImage(s.img, x * T - 1, 3); }
+    else if (it.layer === "floor") { const s = sprite(it); if (s) g.drawImage(s.img, x * T - 1, y * T - 1); }
+    else { const s = sprite(it, held.r); const k = GEO.tables.has(x + "," + y) ? GEO.solid.get(x + "," + y) : null;
+      const lift = it.layer === "small" ? (k != null ? (kindOf(footprint(layout.items[k]).it)?.lift || 10) : 2) : 0;
+      if (s) g.drawImage(s.img, x * T - 1, (y + h) * T - lift - s.h - 1); }
+    g.globalAlpha = 1;
+    g.fillStyle = ok ? "rgba(62,207,142,.28)" : "rgba(200,20,31,.32)";
+    if (it.layer === "wall") g.fillRect(x * T, 2, w * T, WALLR * T - 5); else g.fillRect(x * T, y * T, w * T, h * T);
+  } else if (S.decor && S.hover && isMine()) {
+    const hit = pickAt(S.hover.x, S.hover.y, S.hover.wall);
+    if (hit) { const f = footprint(layout.items[hit]); g.strokeStyle = CREST; g.lineWidth = 1;
+      if (f.it.layer === "wall") g.strokeRect(f.x * T + .5, 2.5, f.w * T - 1, WALLR * T - 6); else g.strokeRect(f.x * T + .5, f.y * T + .5, f.w * T - 1, f.h * T - 1); }
+  }
+  // evening light in the dark theme: dim the room, then let lamps and screens glow
+  if (isDark()) {
+    lctx.globalCompositeOperation = "source-over"; lctx.clearRect(0, 0, PX(), PY());
+    lctx.fillStyle = "rgba(14,16,22,.5)"; lctx.fillRect(0, 0, PX(), PY());
+    lctx.globalCompositeOperation = "destination-out";
+    const glows = [];
+    items.forEach(p => {
+      const f = footprint(p); if (!f) return; const k = kindOf(f.it); if (!k?.light) return;
+      if (k.light === "string") { for (let x = 2; x < f.w * T; x += 8) glows.push([f.x * T + x, 10, 14, f.it.c[0]]); return; }
+      if (k.light === "window") { if (f.it.v !== "night") glows.push([f.x * T + 8, 14, 22, SKY]); return; }
+      let ox = f.x * T, oy;
+      if (f.it.layer === "wall") oy = 4; else if (f.it.layer === "small") { const kk = f.x + "," + f.y, ti = GEO.tables.has(kk) ? GEO.solid.get(kk) : null;
+        oy = (f.y + 1) * T - (ti != null ? (kindOf(footprint(items[ti]).it)?.lift || 10) : 2) - k.h; } else oy = (f.y + f.h) * T - k.h;
+      glows.push([ox + k.light.x, oy + k.light.y, k.light.r, k.light.c || f.it.c[0]]);
+    });
+    glows.push([S.at.x * T + 8, S.at.y * T, 18, BUTTER]);
+    for (const [x, y, r] of glows) { const gr = lctx.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, "rgba(0,0,0,.95)"); gr.addColorStop(1, "rgba(0,0,0,0)"); lctx.fillStyle = gr; lctx.fillRect(x - r, y - r, r * 2, r * 2); }
+    g.drawImage(lightC, 0, 0);
+    g.globalCompositeOperation = "lighter";
+    for (const [x, y, r, c] of glows) { if (r < 20) continue; const gr = g.createRadialGradient(x, y, 0, x, y, r * .7); const [cr, cg, cb] = hx(c);
+      gr.addColorStop(0, `rgba(${cr},${cg},${cb},.16)`); gr.addColorStop(1, `rgba(${cr},${cg},${cb},0)`); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
+    g.globalCompositeOperation = "source-over";
+  }
+}
+
+const FONT_UI = getComputedStyle(document.body).fontFamily;
+function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+const EMO = { wave: "Hi!", heart: "♥", star: "★", zzz: "Zzz", idea: "!", book: "✎" };
+const mmss = s => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+function drawLabels() {
+  const g = ctx, k = scale, now = Date.now(), dark = isDark();
+  for (const pp of S.drawn || []) {
+    const cx = pp.px * k, top = pp.py * k;
+    const o = pp.o, name = pp.me ? (S.me?.name || "You") : o.n;
+    const focus = pp.me ? (S.focusEnd > now ? (S.focusEnd - now) / 1000 : -1) : (o.f >= 0 ? o.f - (now - o.fAt) / 1000 : -1);
+    g.font = `600 ${11 * dpr}px ${FONT_UI}`; g.textAlign = "center"; g.textBaseline = "middle";
+    let y = top - 9 * dpr;
+    const tw = g.measureText(name).width + 12 * dpr, th = 18 * dpr;
+    g.fillStyle = pp.me ? "rgba(200,20,31,.92)" : (dark ? "rgba(29,32,36,.88)" : "rgba(28,32,36,.78)");
+    roundRect(g, cx - tw / 2, y - th / 2, tw, th, 4 * dpr); g.fill();
+    g.fillStyle = "#fff"; g.fillText(name, cx, y + .5 * dpr);
+    if (focus >= 0) {
+      y -= 20 * dpr; const t = "Focus " + mmss(focus); g.font = `600 ${10.5 * dpr}px ${FONT_UI}`;
+      const w2 = g.measureText(t).width + 12 * dpr; g.fillStyle = dark ? "#1D2024" : "#fff"; g.strokeStyle = "#c8141f"; g.lineWidth = 1.5 * dpr;
+      roundRect(g, cx - w2 / 2, y - 8 * dpr, w2, 16 * dpr, 4 * dpr); g.fill(); g.stroke(); g.fillStyle = dark ? "#ff6b72" : "#a3101a"; g.fillText(t, cx, y + .5 * dpr);
+    }
+    const e = pp.me ? (now - S.emoteAt < 3500 ? S.emote : "") : (o.e && now - o.eAt < 3500 ? o.e : "");
+    if (e) {
+      const ey = y - 24 * dpr, t = EMO[e] || "!"; g.font = `700 ${13 * dpr}px ${FONT_UI}`;
+      const w3 = Math.max(26 * dpr, g.measureText(t).width + 14 * dpr);
+      g.fillStyle = "#fff"; g.strokeStyle = "#1c2024"; g.lineWidth = 1.5 * dpr; roundRect(g, cx - w3 / 2, ey - 11 * dpr, w3, 22 * dpr, 6 * dpr); g.fill(); g.stroke();
+      g.beginPath(); g.moveTo(cx - 4 * dpr, ey + 10 * dpr); g.lineTo(cx, ey + 15 * dpr); g.lineTo(cx + 4 * dpr, ey + 10 * dpr); g.fill();
+      g.fillStyle = e === "heart" ? "#c8141f" : e === "star" ? "#dc9d05" : "#1c2024"; g.fillText(t, cx, ey + .5 * dpr);
+    }
+  }
+}
+
+/* ================= the frame loop ================= */
+let lastT = performance.now();
+function frame(t) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.5, (t - lastT) / 1000); lastT = t;   // time-based, so a slow device walks at the same speed
+  if (S.hidden || !S.layout) return;
+  step(dt);
+  for (const o of S.others.values()) {
+    const dx = o.x - o.rx, dy = o.y - o.ry, d = Math.hypot(dx, dy);
+    if (d > 4) { o.rx = o.x; o.ry = o.y; }
+    else if (d > .01) { const m = Math.min(d, dt * 4.5 * (d > 1.5 ? 1.6 : 1)); o.rx += dx / d * m; o.ry += dy / d * m; o.walking = true; o.wt = (o.wt || 0) + dt; o.frame = Math.floor(o.wt * 8) % 2 ? 1 : 2; dirty = true; }
+    else if (o.walking) { o.walking = false; o.rx = o.x; o.ry = o.y; dirty = true; }
+  }
+  if (S.focusEnd || [...S.others.values()].some(o => o.f >= 0 || o.e) || Date.now() - S.emoteAt < 3600) dirty = true;
+  if (S.focusEnd && Date.now() >= S.focusEnd) focusDone();
+  if (!dirty) return;
+  dirty = false;
+  drawScene();
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.drawImage(world, 0, 0, cv.width, cv.height);
+  drawLabels();
+}
+
+/* ================= walking ================= */
+const DIRV = [[0, 1], [-1, 0], [0, -1], [1, 0]];
+function step(dt) {
+  if (!S.path.length) { if (S.stepT) { S.stepT = 0; dirty = true; } return; }
+  S.walkT += dt; S.stepT = 1; dirty = true;
+  let sp = 4.2 * dt;
+  while (S.path.length && sp > 0) {
+    const n = S.path[0], dx = n.x - S.at.x, dy = n.y - S.at.y, d = Math.hypot(dx, dy);
+    if (d > 0) S.dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 3) : (dy < 0 ? 2 : 0);
+    if (d <= sp) { sp -= d; S.at = { x: n.x, y: n.y }; S.pos = { x: n.x, y: n.y }; S.path.shift(); }
+    else { S.at = { x: S.at.x + dx / d * sp, y: S.at.y + dy / d * sp }; sp = 0; }
+  }
+  if (!S.path.length) {
+    if (S.sitTarget) { const st = S.sitTarget; S.sitTarget = null; sitOn(st); }
+    beatSoon();
+  }
+}
+function sitOn(seat) {
+  S.at = { x: seat.x, y: seat.y }; S.pos = { x: seat.x, y: seat.y }; S.sitting = true; S.dir = seat.r || 0; S.path = [];
+  renderHud(); beatSoon(); dirty = true;
+}
+function standUp() {
+  if (!S.sitting) return;
+  S.sitting = false;
+  if (S.focusEnd) { S.focusEnd = 0; toast("Focus session ended."); }
+  // step off the seat onto the nearest free tile
+  const near = [[0, 1], [0, -1], [-1, 0], [1, 0], [1, 1], [-1, 1]].map(([dx, dy]) => ({ x: S.pos.x + dx, y: S.pos.y + dy })).find(t => walkable(t.x, t.y));
+  if (near) { S.at = { ...near }; S.pos = { ...near }; }
+  renderHud(); beatSoon(); dirty = true;
+}
+function walkTo(tx, ty, sit) {
+  if (S.sitting) standUp();
+  if (sit) {
+    const cand = [[0, 1], [0, -1], [-1, 0], [1, 0]].map(([dx, dy]) => ({ x: tx + dx, y: ty + dy })).filter(t => walkable(t.x, t.y))
+      .map(t => ({ t, p: findPath(S.pos.x, S.pos.y, t.x, t.y) })).filter(c => c.p).sort((a, b) => a.p.length - b.p.length)[0];
+    if (!cand) { toast("You can't reach that seat."); return; }
+    S.path = cand.p; S.sitTarget = sit;
+    if (!S.path.length) { S.sitTarget = null; sitOn(sit); }
+    return;
+  }
+  if (!walkable(tx, ty)) return;
+  const p = findPath(S.pos.x, S.pos.y, tx, ty);
+  if (p) { S.path = p; S.sitTarget = null; beatSoon(); }
+}
+function nudge(dx, dy) {
+  if (S.decor) return;
+  if (S.sitting) { standUp(); return; }
+  const base = S.path.length ? S.path[S.path.length - 1] : S.pos, nx = base.x + dx, ny = base.y + dy;
+  S.dir = dx < 0 ? 1 : dx > 0 ? 3 : dy < 0 ? 2 : 0; dirty = true;
+  if (walkable(nx, ny) && S.path.length < 2) S.path.push({ x: nx, y: ny });
+  else if (!walkable(nx, ny)) { const seat = seatAt(nx, ny); if (seat && !S.path.length) sitOn(seat); }
+}
+
+/* ================= input ================= */
+function tileAt(e) {
+  const r = cv.getBoundingClientRect(), px = (e.clientX - r.left) / r.width * PX(), py = (e.clientY - r.top) / r.height * PY();
+  return { x: Math.max(0, Math.min(RW - 1, Math.floor(px / T))), y: Math.max(0, Math.min(RH - 1, Math.floor(py / T))), wall: py < WALLR * T, px, py };
+}
+function placeAt(it, hx, hy) {
+  const w = it.w || 1, h = it.h || 1;
+  if (it.layer === "wall") return { x: Math.max(0, Math.min(RW - w, hx)), y: 0 };
+  return { x: Math.max(0, Math.min(RW - w, hx)), y: Math.max(WALLR, Math.min(RH - h, hy)) };
+}
+/* The placed thing under a tile: wall art when pointing at the wall, else a desk item, then furniture, then a rug. */
+function pickAt(x, y, wall) {
+  const items = S.layout.items; let best = null, rank = -1;
+  items.forEach((p, i) => { const f = footprint(p); if (!f) return;
+    if (wall) { if (f.it.layer === "wall" && x >= f.x && x < f.x + f.w && 3 > rank) { best = i; rank = 3; } return; }
+    if (x < f.x || x >= f.x + f.w || y < f.y || y >= f.y + f.h) return;
+    const r = { small: 2, object: 1, floor: 0 }[f.it.layer] ?? -1; if (r >= rank) { best = i; rank = r; } });
+  return best;
+}
+cv.addEventListener("pointermove", e => { const t = tileAt(e); if (!S.hover || t.x !== S.hover.x || t.y !== S.hover.y || t.wall !== S.hover.wall) { S.hover = t; dirty = true; } });
+cv.addEventListener("pointerleave", () => { if (!S.held) { S.hover = null; dirty = true; } });
+cv.addEventListener("contextmenu", e => { if (S.decor) { e.preventDefault(); if (S.held) storeHeld(); } });
+cv.addEventListener("pointerdown", e => {
+  if (e.button !== 0) return;
+  const t = tileAt(e); S.hover = t; dirty = true;
+  if (S.decor && isMine()) return decorClick(t);
+  if (t.wall && t.x === DOORX) return openPanel("visit");
+  if (t.wall) return;
+  // someone's avatar: show their name and what they're doing
+  const seat = seatAt(t.x, t.y);
+  if (seat) { if (S.sitting && S.pos.x === seat.x && S.pos.y === seat.y) return standUp(); return walkTo(seat.x, seat.y, seat); }
+  walkTo(t.x, t.y);
+});
+addEventListener("keydown", e => {
+  if (e.target.closest?.("input,select,textarea")) return;
+  const k = e.key;
+  if (k === "Escape") { if (S.held) storeHeld(); else if (S.panel) closePanel(); return; }
+  if (S.decor && S.held && (k === "r" || k === "R")) { rotateHeld(); return; }
+  if (S.decor && S.held && (k === "Delete" || k === "Backspace")) { storeHeld(); return; }
+  const mv = { ArrowUp: [0, -1], w: [0, -1], W: [0, -1], ArrowDown: [0, 1], s: [0, 1], S: [0, 1], ArrowLeft: [-1, 0], a: [-1, 0], A: [-1, 0], ArrowRight: [1, 0], d: [1, 0], D: [1, 0] }[k];
+  if (mv) { e.preventDefault(); nudge(...mv); }
+});
+
+/* ================= decorating (your own room) ================= */
+function decorClick(t) {
+  const L = S.layout;
+  if (S.held) {
+    const it = S.held.it, { x, y } = placeAt(it, t.x, t.y);
+    if (!fits(L.items, it, x, y)) { toast(it.layer === "small" ? "Put that on a table or an empty spot." : it.layer === "wall" ? "That spot on the wall is taken." : "That doesn't fit there."); return; }
+    L.items.push({ i: it.id, x, y, r: S.held.r || 0 });
+    afterLayout();
+    // keep another copy in hand when there is one
+    if (ownedQty(it.id) - placedQty(it.id) > 0) S.held = { it, r: S.held.r || 0 }; else S.held = null;
+    renderHud(); renderPanel();
+    return;
+  }
+  const i = pickAt(t.x, t.y, t.wall);
+  if (i == null) return;
+  const p = L.items[i], it = S.byId.get(p.i);
+  // lifting a table takes what sits on it too, back to the inventory
+  L.items.splice(i, 1);
+  if (it.table) { const fp = { x: p.x, y: p.y, w: it.w || 1, h: it.h || 1 }; L.items = L.items.filter(q => { const f = footprint(q); return !(f && f.it.layer === "small" && f.x >= fp.x && f.x < fp.x + fp.w && f.y >= fp.y && f.y < fp.y + fp.h); }); }
+  S.held = { it, r: p.r || 0 };
+  afterLayout(); renderHud(); renderPanel();
+}
+function rotateHeld() { const rs = rotList(S.held.it), i = rs.indexOf(S.held.r || 0); S.held.r = rs[(i + 1) % rs.length]; dirty = true; renderHud(); }
+function storeHeld() { S.held = null; dirty = true; renderHud(); renderPanel(); }
+function hold(id) {
+  const it = S.byId.get(id); if (!it) return;
+  if (it.layer === "wallpaper" || it.layer === "flooring") { S.layout[it.layer === "wallpaper" ? "wall" : "floor"] = id; afterLayout(); renderPanel(); return; }
+  if (ownedQty(id) - placedQty(id) <= 0) { toast("All of those are already in your room."); return; }
+  S.held = { it, r: rotList(it)[0] }; dirty = true; renderHud();
+  if (matchMedia("(max-width:640px)").matches) closePanel(true);
+}
+function afterLayout() {
+  S.myLayout = S.layout; regeo();
+  if (GEO.solid.has(S.pos.x + "," + S.pos.y) && !(S.sitting && GEO.seats.has(S.pos.x + "," + S.pos.y))) {
+    S.sitting = false; for (let r = 1; r < 14; r++) { const t = [[0, r], [r, 0], [0, -r], [-r, 0]].map(([dx, dy]) => ({ x: S.pos.x + dx, y: S.pos.y + dy })).find(q => walkable(q.x, q.y)); if (t) { S.pos = { ...t }; S.at = { ...t }; break; } }
+  }
+  S.path = [];
+  clearTimeout(S.saveTimer); S.saveTimer = setTimeout(saveRoom, 600);
+}
+async function saveRoom(extra) {
+  try {
+    await api("PUT", "/api/lane/room", { layout: S.myLayout, ...(extra || {}) });
+    if (PCRooms.on) PCRooms.join(myRoom());
+  } catch (e) { toast(e.message, true); await loadState(); if (isMine()) { S.layout = S.myLayout; regeo(); } dirty = true; }
+}
+
+/* ================= panels ================= */
+const body = () => $("#llPanelBody");
+function openPanel(name) {
+  if (name === "decor" && !isMine()) enter("me");
+  if (S.panel === name && !$("#llPanel").hidden) return closePanel();
+  S.panel = name; S.decor = name === "decor"; if (!S.decor) S.held = null;
+  $("#llPanel").hidden = false; $("#llStage").classList.toggle("decor", S.decor);
+  $("#llPanelTitle").textContent = { shop: "Shop", visit: "Visit a room", look: "Your look", decor: "Decorate" }[name];
+  document.querySelectorAll("[data-ll]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.ll === name)));
+  renderPanel(); renderHud(); requestAnimationFrame(resize); dirty = true;
+}
+/* keepDecor: on phones the sheet slides away while you place something, but you are still decorating */
+function closePanel(keepDecor) {
+  $("#llPanel").hidden = true;
+  if (!keepDecor) { S.decor = false; S.held = null; S.panel = ""; }
+  $("#llStage").classList.toggle("decor", S.decor);
+  document.querySelectorAll("[data-ll]").forEach(b => b.setAttribute("aria-pressed", String(S.decor && b.dataset.ll === "decor")));
+  renderHud(); requestAnimationFrame(resize); dirty = true;
+}
+function renderPanel() {
+  if ($("#llPanel").hidden) return;
+  ({ shop: renderShop, visit: renderVisit, look: renderLook, decor: renderDecor }[S.panel] || (() => {}))();
+}
+
+/* preview images for the shop and inventory */
+const PREV = new Map();
+function preview(it) {
+  if (PREV.has(it.id)) return PREV.get(it.id);
+  let src;
+  if (it.layer === "wallpaper" || it.layer === "flooring") {
+    const c = mk(32, 32), g = c.getContext("2d"); g.imageSmoothingEnabled = false;
+    const t = it.layer === "wallpaper" ? wallTile(it) : floorTile(it); g.drawImage(t, 0, 0, 32, 32, 0, 0, 32, 32);
+    src = c.toDataURL();
+  } else {
+    const s = sprite(it, rotList(it)[0]);
+    if (!s) return "";
+    const n = Math.max(s.img.width, s.img.height), c = mk(n, n), g = c.getContext("2d");
+    g.drawImage(s.img, Math.floor((n - s.img.width) / 2), Math.floor((n - s.img.height) / 2)); src = c.toDataURL();
+  }
+  PREV.set(it.id, src); return src;
+}
+const priceTxt = it => it.price ? `${fmt(it.price)} coins` : "Free";
+
+function shopList() {
+  const q = S.shopQ.trim().toLowerCase();
+  let list = S.cat.filter(it => q ? it.name.toLowerCase().includes(q) || it.cat.toLowerCase().includes(q) : it.cat === S.shopCat);
+  if (S.shopSort === "price") list.sort((a, b) => a.price - b.price || a.name.localeCompare(b.name));
+  else if (S.shopSort === "high") list.sort((a, b) => b.price - a.price || a.name.localeCompare(b.name));
+  else if (S.shopSort === "afford") list = list.filter(it => it.price <= S.balance).sort((a, b) => b.price - a.price);
+  else list.sort((a, b) => a.name.localeCompare(b.name));
+  return list;
+}
+function renderShop() {
+  const b = body(), list = shopList(), sel = S.byId.get(S.shopSel);
+  const owned = sel ? ownedQty(sel.id) : 0, maxQ = sel ? (sel.starter || sel.layer === "wallpaper" || sel.layer === "flooring" ? 1 : 12) : 0;
+  const canBuy = sel && !sel.starter && owned < maxQ;
+  const detail = sel ? `<div class="ll-detail"><img src="${preview(sel)}" alt="">
+    <div><b>${esc(sel.name)}</b><div class="m">${esc(sel.cat)} · ${priceTxt(sel)}${owned ? ` · you own ${owned}` : ""}</div>
+    <div class="ll-btns">${canBuy ? `<button class="ll-btn main" type="button" data-buy="${esc(sel.id)}" ${sel.price > S.balance ? "disabled" : ""}>${S.armed === sel.id ? `Confirm · ${fmt(sel.price)}` : `Buy · ${fmt(sel.price)}`}</button>` : ""}
+    ${owned ? `<button class="ll-btn" type="button" data-place="${esc(sel.id)}">${sel.layer === "wallpaper" || sel.layer === "flooring" ? "Use it" : "Place it"}</button>` : ""}</div>
+    ${canBuy && sel.price > S.balance ? `<div class="m" style="margin:8px 0 0">You need ${fmt(sel.price - S.balance)} more coins.</div>` : ""}</div></div>` : "";
+  b.innerHTML = `${detail}
+    <div class="ll-row"><input class="ll-search" type="search" placeholder="Search ${S.cat.length} items" value="${esc(S.shopQ)}" data-shopq aria-label="Search the shop">
+      <select class="ll-search" data-shopsort aria-label="Sort"><option value="price">Cheapest</option><option value="high">Priciest</option><option value="afford">I can afford</option><option value="name">A–Z</option></select></div>
+    ${S.shopQ ? "" : `<div class="ll-tabs" role="tablist">${S.cats.map(c => `<button class="ll-chip" type="button" data-shopcat="${esc(c)}" aria-pressed="${c === S.shopCat}">${esc(c)}</button>`).join("")}</div>`}
+    <div class="ll-grid">${list.map(it => { const q = ownedQty(it.id);
+      return `<button class="ll-card" type="button" data-sel="${esc(it.id)}" aria-pressed="${it.id === S.shopSel}" title="${esc(it.name)}">
+      ${q && !it.starter ? `<span class="q">×${q}</span>` : ""}<img src="${preview(it)}" alt="" loading="lazy"><span class="n">${esc(it.name)}</span>
+      <span class="p ${q && (it.starter || it.layer === "wallpaper" || it.layer === "flooring") ? "own" : ""}">${q && (it.starter || it.layer === "wallpaper" || it.layer === "flooring") ? "Owned" : priceTxt(it)}</span></button>`; }).join("") || `<div class="ll-empty">Nothing matches.</div>`}</div>`;
+  b.querySelector("[data-shopsort]").value = S.shopSort;
+}
+async function buy(id, btn) {
+  if (S.armed !== id) { S.armed = id; renderShop(); setTimeout(() => { if (S.armed === id) { S.armed = ""; if (S.panel === "shop") renderShop(); } }, 4000); return; }
+  S.armed = ""; if (btn) btn.disabled = true;
+  try {
+    const d = await api("POST", "/api/lane/buy", { item: id });
+    S.owned = d.owned; S.balance = d.balance; syncCoins();
+    toast(`${S.byId.get(id).name} is yours.`);
+  } catch (e) { toast(e.message, true); }
+  renderShop();
+}
+function syncCoins() {
+  $("#llCoins").textContent = fmt(S.balance);
+  try { parent.PCUI?.setCoins?.(S.balance); } catch (e) {}
+}
+
+function renderDecor() {
+  const b = body(), L = S.myLayout;
+  const mine = S.cat.filter(it => ownedQty(it.id) > 0);
+  const walls = mine.filter(it => it.layer === "wallpaper");
+  const floors = mine.filter(it => it.layer === "flooring");
+  const things = mine.filter(it => it.layer !== "wallpaper" && it.layer !== "flooring");
+  const card = (it, on, extra) => `<button class="ll-card" type="button" data-hold="${esc(it.id)}" aria-pressed="${on}" title="${esc(it.name)}">${extra || ""}<img src="${preview(it)}" alt="" loading="lazy"><span class="n">${esc(it.name)}</span></button>`;
+  b.innerHTML = `<p class="ll-empty" style="padding:0 0 10px">Pick something, then click the room to place it. Click a placed thing to pick it up. <b>R</b> turns seats, <b>Esc</b> puts it away.</p>
+    <div class="ll-h3">Wallpaper</div><div class="ll-grid">${walls.map(it => card(it, L.wall === it.id)).join("")}</div>
+    <div class="ll-h3">Floor</div><div class="ll-grid">${floors.map(it => card(it, L.floor === it.id)).join("")}</div>
+    <div class="ll-h3">Furniture and things · ${L.items.length}/120 placed</div>
+    <div class="ll-grid">${things.map(it => { const left = ownedQty(it.id) - placedQty(it.id);
+      return card(it, S.held?.it.id === it.id, `<span class="q">${left} left</span>`); }).join("")}</div>
+    ${things.length <= 5 ? `<p class="ll-empty">Buy more in the <button class="ll-chip" type="button" data-ll="shop">Shop</button></p>` : ""}`;
+}
+
+function renderLook() {
+  const b = body(), L = S.look;
+  const sw = (k, cols) => `<div class="ll-sw" role="group">${cols.map((c, i) => `<button type="button" data-look="${k}" data-v="${i}" aria-pressed="${L[k] === i}" style="background:${c}" aria-label="${k} ${i + 1}"></button>`).join("")}</div>`;
+  b.innerHTML = `<div class="ll-look"><canvas id="llLookCv" width="18" height="28"></canvas><div>
+    <div class="ll-h3">Skin</div>${sw("skin", SKIN)}
+    <div class="ll-h3">Hair</div><div class="ll-sw">${HAIRS.map((n, i) => `<button class="ll-chip" type="button" data-look="hair" data-v="${i}" aria-pressed="${L.hair === i}">${n}</button>`).join("")}</div>
+    <div class="ll-h3">Hair colour</div>${sw("hc", HAIRC)}
+    <div class="ll-h3">Top</div>${sw("top", TOPS)}
+  </div></div><p class="ll-empty">Looks are free.</p>`;
+  const c = $("#llLookCv"), g = c.getContext("2d"); g.clearRect(0, 0, 18, 28); g.drawImage(avatar(L, 0, 0, false), 0, 0);
+}
+let lookTimer = 0;
+function setLook(k, v) {
+  S.look = { ...S.look, [k]: v }; dirty = true; renderLook();
+  clearTimeout(lookTimer); lookTimer = setTimeout(() => saveRoom({ look: S.look }), 500);
+}
+
+/* ================= HUD: seated focus timer and the item in hand ================= */
+function renderHud() {
+  const h = $("#llHudRight");
+  if (S.decor && S.held) {
+    const it = S.held.it, rot = rotList(it).length > 1;
+    h.innerHTML = `<div class="ll-held"><b>${esc(it.name)}</b>${rot ? `<button class="ll-chip" type="button" data-hud="rotate">Turn (R)</button>` : ""}<button class="ll-chip" type="button" data-hud="store">Put away</button></div>`;
+  } else if (S.sitting) {
+    h.innerHTML = S.focusEnd ? `<div class="ll-focus"><b>Focusing</b><span class="ll-clock" id="llClock">${mmss((S.focusEnd - Date.now()) / 1000)}</span><button class="ll-chip" type="button" data-hud="endfocus">End</button><button class="ll-chip" type="button" data-hud="stand">Stand up</button></div>`
+      : `<div class="ll-focus"><b>Focus</b>${[15, 25, 45, 60].map(m => `<button class="ll-chip" type="button" data-focus="${m}" aria-pressed="${S.focusMins === m}">${m} min</button>`).join("")}<button class="ll-btn main" type="button" data-hud="startfocus">Start</button><button class="ll-chip" type="button" data-hud="stand">Stand up</button></div>`;
+  } else h.innerHTML = "";
+  const tip = $("#llTip");
+  tip.hidden = !(S.decor && !S.held && isMine());
+  tip.textContent = "Click a thing to move it, or pick one from the list";
+}
+setInterval(() => { const c = $("#llClock"); if (c && S.focusEnd) c.textContent = mmss((S.focusEnd - Date.now()) / 1000); }, 500);
+function focusDone() {
+  S.focusEnd = 0; renderHud(); beatSoon();
+  toast("Focus session done. Nice work.");
+  try { const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.setValueAtTime(.08, a.currentTime); g.gain.exponentialRampToValueAtTime(.0001, a.currentTime + .8); o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + .8); } catch (e) {}
+}
+
+/* The page hides this frame (display:none) when another tab is open; treat that like a hidden page. Coins may have been earned meanwhile. */
+function refreshCoins() { api("GET", "/api/me").then(d => { S.balance = d.member.balance; S.me.name = d.member.name || "You"; S.me.named = !!d.member.name; syncCoins(); renderPanel(); }).catch(() => {}); }
+function checkHidden() {
+  let h = document.hidden;
+  try { if (window.frameElement && window.frameElement.offsetParent === null) h = true; } catch (e) {}
+  if (h === S.hidden) return;
+  S.hidden = h;
+  if (h) { PCRooms.leave(); S.others.clear(); }
+  else { dirty = true; refreshCoins(); if (PCRooms.on) { PCRooms.enter(roomKey()); beat(); } }
+}
+document.addEventListener("visibilitychange", checkHidden);
+setInterval(checkHidden, 1000);
+
+/* ================= boot ================= */
+async function loadState() {
+  const d = await api("GET", "/api/lane/state");
+  S.me = d.me; S.cat = d.catalog; S.byId = new Map(d.catalog.map(it => [it.id, it])); S.cats = d.cats.filter(c => d.catalog.some(it => it.cat === c));
+  S.owned = d.owned; S.balance = d.balance;
+  RW = d.room.w; RH = d.room.h; WALLR = d.room.wall_rows; DOORX = d.room.door_x;
+  S.myLayout = d.layout; S.look = d.look; S.commons = d.commons; syncCoins();
+}
+async function boot() {
+  try { await loadState(); } catch (e) { toast(e.message, true); return; }
+  resize(); enter("me");
+  if (wasOnline() && S.me.named) goOnline();
+}
+
+/* ================= rooms: yours works alone; with a nickname you can visit other people's (online.js) ================= */
+const ONLINE = "pc.lane.online";
+const wasOnline = () => { try { return localStorage.getItem(ONLINE) === "1"; } catch (e) { return false; } };
+const setOnline = v => { try { v ? localStorage.setItem(ONLINE, "1") : localStorage.removeItem(ONLINE); } catch (e) {} };
+const myRoom = () => ({ name: S.me.name, layout: S.myLayout, look: S.look });
+const roomKey = () => (S.room === "me" ? PCRooms.id : S.room);
+async function goOnline() {
+  await PCRooms.join(myRoom()); setOnline(true);
+  if (!S.hidden) { PCRooms.enter(roomKey()); beat(); }
+  roomsChanged();
+}
+async function goOffline() { setOnline(false); await PCRooms.quit(); enter("me"); renderPanel(); }
+function enter(id) {
+  const there = id === "me" || id === PCRooms.COMMONS ? null : PCRooms.room(id);
+  if (id !== "me" && id !== PCRooms.COMMONS && !there) { toast("That room isn't open any more."); return; }
+  const moved = S.room !== id;
+  S.room = id; S.roomName = there ? there.name : ""; S.rv = there ? there.rv : 0;
+  S.layout = id === "me" ? S.myLayout : there ? there.layout : S.commons;
+  if (!isMine() && S.decor) { S.decor = false; S.held = null; closePanel(); }
+  regeo();
+  if (moved || !walkable(S.pos.x, S.pos.y) && !S.sitting) {   // walk in through the door
+    S.others.clear(); S.sitting = false; S.focusEnd = 0; S.sitTarget = null;
+    S.pos = { x: DOORX, y: WALLR }; S.at = { ...S.pos }; S.dir = 0; S.path = [];
+    if (walkable(DOORX, WALLR + 1)) S.path = [{ x: DOORX, y: WALLR + 1 }];
+  }
+  if (PCRooms.on && !S.hidden) { PCRooms.enter(roomKey()); beat(); }
+  setRoomHeader(); renderHud(); renderPanel(); dirty = true;
+}
+function setRoomHeader() {
+  $("#llRoomName").textContent = isMine() ? (PCRooms.on ? "Your room" : "Lantern Lane") : S.roomName ? `${S.roomName}'s room` : "Club Commons";
+  const n = S.others.size;
+  $("#llRoomSub").textContent = n ? `${n} other${n === 1 ? "" : "s"} here` : "";
+  document.querySelector('[data-ll="home"]').hidden = isMine();
+}
+/* Tell the room where you are: now and then, and right after anything changes. */
+let beatTimer = 0;
+function beatSoon() { if (!PCRooms.on) return; clearTimeout(beatTimer); beatTimer = setTimeout(beat, 120); }
+function beat() {
+  clearTimeout(beatTimer);
+  if (!PCRooms.on || S.hidden) return;
+  const at = S.path.length ? S.path[S.path.length - 1] : S.pos, live = Date.now() - S.emoteAt < 3500;
+  PCRooms.at({ n: S.me.name, k: S.look, x: at.x, y: at.y, d: S.dir, s: S.sitting ? 1 : 0, f: S.focusEnd > Date.now() ? Math.ceil((S.focusEnd - Date.now()) / 1000) : -1, e: live ? S.emote : "", es: S.emoteSeq });
+  roomsChanged();
+  beatTimer = setTimeout(beat, 4000);
+}
+let shown = "";
+function roomsChanged() {
+  if (S.hidden || !PCRooms.on) return;
+  const seen = new Set(), now = Date.now();
+  for (const p of PCRooms.others()) {
+    const q = { ...p, n: p.name }, o = S.others.get(p.id);
+    seen.add(p.id);
+    if (!o) S.others.set(p.id, { ...q, rx: p.x, ry: p.y, fAt: p.heard, eAt: p.e ? now : 0 });
+    else { if (p.es !== o.es && p.e) o.eAt = now; Object.assign(o, q, { fAt: p.heard }); }
+  }
+  for (const k of [...S.others.keys()]) if (!seen.has(k)) S.others.delete(k);
+  const there = isMine() ? null : PCRooms.room(S.room);
+  if (there && there.rv !== S.rv) return enter(S.room);   // they moved the furniture
+  setRoomHeader(); dirty = true;
+  const list = JSON.stringify([PCRooms.list(), PCRooms.connected]);
+  if (S.panel === "visit" && list !== shown) { shown = list; renderVisit(); }
+}
+PCRooms.watch(roomsChanged);
+addEventListener("pagehide", () => { PCRooms.leave(); });
+
+function renderVisit() {
+  const b = body();
+  if (!PCRooms.on) {
+    if (b.querySelector("#llJoin")) return;
+    b.innerHTML = `<form class="ll-join" id="llJoin"><p>Visit other people's rooms and let them visit yours. Everyone online sees your nickname, so don't use your real name.</p>
+      <input id="llNick" maxlength="16" autocomplete="off" placeholder="Nickname" aria-label="Nickname" value="${esc(S.me.named ? S.me.name : "")}"><button class="ll-btn main" type="submit">Go online</button></form>`;
+    return;
+  }
+  const l = PCRooms.list(), key = roomKey();
+  const row = (id, name, sub, here) => `<li class="ll-room ${key === id ? "cur" : ""}"><div class="t"><b>${esc(name)}</b><span>${here ? `<span class="live">${here} here now</span>` : ""}${here && sub ? " · " : ""}${sub}</span></div>
+    ${key === id ? `<span class="ll-chip" aria-disabled="true">Here</span>` : `<button class="ll-btn" type="button" data-goroom="${esc(id)}">Visit</button>`}</li>`;
+  b.innerHTML = `${PCRooms.connected ? "" : `<p class="ll-empty">Connecting…</p>`}<ul class="ll-rooms">${row(PCRooms.COMMONS, "Club Commons", "Everyone's room", l.commons)}</ul>
+    <div class="ll-h3">Rooms</div>
+    ${l.rooms.length ? `<ul class="ll-rooms">${l.rooms.map(r => row(r.id, `${r.name}'s room`, `${r.items} thing${r.items === 1 ? "" : "s"}`, r.here)).join("")}</ul>` : `<div class="ll-empty">No one else has a room yet.</div>`}
+    <div class="ll-row" style="margin-top:12px"><button class="ll-btn" type="button" data-ll="offline">Go offline</button></div>`;
+}
+document.addEventListener("submit", async e => {
+  if (e.target.id !== "llJoin") return;
+  e.preventDefault();
+  const name = $("#llNick").value.trim();
+  if (!name) { toast("Pick a nickname."); return; }
+  try { const m = await api("PUT", "/api/me", { name }); S.me.name = m.name; S.me.named = true; await goOnline(); renderPanel(); } catch (err) { toast(err.message, true); }
+});
+
+/* ================= clicks ================= */
+document.addEventListener("click", e => {
+  const t = e.target.closest("button"); if (!t) return;
+  const a = t.dataset.ll;
+  if (a === "close") return closePanel();
+  if (a === "home") return enter("me");
+  if (a === "offline") return goOffline();
+  if (a === "visit" || a === "shop" || a === "look" || a === "decor") return openPanel(a);
+  if (t.dataset.goroom) return enter(t.dataset.goroom);
+  if (t.dataset.shopcat) { S.shopCat = t.dataset.shopcat; renderShop(); body().scrollTop = 0; return; }
+  if (t.dataset.sel) { S.shopSel = t.dataset.sel; S.armed = ""; renderShop(); body().scrollTop = 0; return; }
+  if (t.dataset.buy) return buy(t.dataset.buy, t);
+  if (t.dataset.place) { const id = t.dataset.place; if (S.panel !== "decor" || $("#llPanel").hidden) openPanel("decor"); hold(id); return; }
+  if (t.dataset.hold) return hold(t.dataset.hold);
+  if (t.dataset.look) return setLook(t.dataset.look, +t.dataset.v);
+  if (t.dataset.emo) { S.emote = t.dataset.emo; S.emoteSeq++; S.emoteAt = Date.now(); beatSoon(); dirty = true; return; }
+  if (t.dataset.focus) { S.focusMins = +t.dataset.focus; renderHud(); return; }
+  const h = t.dataset.hud;
+  if (h === "startfocus") { S.focusEnd = Date.now() + S.focusMins * 60000; renderHud(); beatSoon(); return; }
+  if (h === "endfocus") { S.focusEnd = 0; renderHud(); beatSoon(); return; }
+  if (h === "stand") return standUp();
+  if (h === "rotate") return rotateHeld();
+  if (h === "store") return storeHeld();
+});
+document.addEventListener("input", e => {
+  if (e.target.matches("[data-shopq]")) { S.shopQ = e.target.value; const pos = e.target.selectionStart; renderShop(); const i = body().querySelector("[data-shopq]"); i.focus(); i.setSelectionRange(pos, pos); }
+  if (e.target.matches("[data-shopsort]")) { S.shopSort = e.target.value; renderShop(); }
+});
+
+requestAnimationFrame(frame);
+boot();
+})();
+</script>
+</body>
+</html>

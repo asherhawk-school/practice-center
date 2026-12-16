@@ -1,0 +1,2133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" type="image/png" href="../img/favicon.png">
+<title>Unmatched Ego Checker</title>
+<meta name="description" content="Online ranked bragging battles. Type sentences about yourself, earn ego points, and try to get anywhere near the Champ.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shrikhand&family=Familjen+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+/* Layout: a velvet "throne room" arena. Lobby = ego card + leaderboard + match feed; Match = head-to-head HUD with tug-of-war bar; Result = big verdict. Single deliberate dark look. */
+:root {
+  --bg: #140a1b;
+  --panel: #211230;
+  --panel2: #2a183b;
+  --line: #3d2650;
+  --fg: #f7eefb;
+  --muted: #b49dc4;
+  --gold: #f5c451;
+  --gold-deep: #a8700f;
+  --pink: #ff5c8a;
+  --violet: #8f7bff;
+  --good: #7be0a6;
+  --bad: #ff8f6b;
+  --display: "Shrikhand", Georgia, serif;
+  --body: "Familjen Grotesk", system-ui, -apple-system, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--bg); color: var(--fg); }
+body {
+  font-family: var(--body); font-size: 16px; line-height: 1.5;
+  min-height: 100vh;
+  background:
+    radial-gradient(900px 480px at 50% -160px, #44194f 0%, transparent 70%),
+    radial-gradient(700px 400px at 100% 100%, #2a1240 0%, transparent 70%),
+    var(--bg);
+}
+#sky, #fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#sky { z-index: 0; }
+#fx { z-index: 50; }
+.app {
+  position: relative; z-index: 1;
+  max-width: 1080px; margin: 0 auto;
+  padding-block: max(24px, env(safe-area-inset-top, 0px)) 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 28px;
+}
+
+/* Header */
+.top { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.brand svg { width: 52px; height: 52px; flex: none; filter: drop-shadow(0 4px 12px rgba(245,196,81,.35)); }
+.brand h1 {
+  margin: 0; font-family: var(--display); font-weight: 400; line-height: .95;
+  font-size: clamp(28px, 6vw, 46px);
+  background: linear-gradient(180deg, #fff3c9 0%, var(--gold) 55%, #d98f1c 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(3px 3px 0 var(--pink));
+  text-wrap: balance;
+}
+.pill {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-family: var(--mono); font-size: 12px; letter-spacing: .06em;
+  padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel);
+  color: var(--muted); white-space: nowrap;
+}
+.pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.pill[data-state="online"] i { background: var(--good); box-shadow: 0 0 0 4px rgba(123,224,166,.18); }
+.pill[data-state="connecting"] i { background: var(--gold); animation: blink 1s infinite; }
+.pill[data-state="offline"] i { background: var(--bad); }
+@keyframes blink { 50% { opacity: .3; } }
+
+/* Shared */
+.panel {
+  background: linear-gradient(180deg, var(--panel2), var(--panel));
+  border: 1px solid var(--line); border-radius: 18px;
+  padding: 22px; display: flex; flex-direction: column; gap: 16px; min-width: 0;
+  box-shadow: 0 20px 50px -30px rgba(0,0,0,.8);
+}
+.cap { font-family: var(--mono); font-size: 11.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+h2.sec { margin: 0; font-family: var(--display); font-weight: 400; font-size: 24px; color: var(--fg); line-height: 1.1; }
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+button { font: inherit; cursor: pointer; border-radius: 12px; border: 2px solid transparent; }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+button:disabled { opacity: .45; cursor: not-allowed; }
+.btn-gold {
+  background: linear-gradient(180deg, #ffe08a, var(--gold)); color: #2a1503;
+  font-weight: 700; font-size: 17px; padding: 14px 22px;
+  box-shadow: 0 5px 0 var(--gold-deep), 0 12px 30px -10px rgba(245,196,81,.6);
+  transition: transform .08s, box-shadow .08s;
+}
+.btn-gold:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 1px 0 var(--gold-deep); }
+.btn-line { background: transparent; color: var(--fg); border-color: var(--line); padding: 12px 18px; font-weight: 500; }
+.btn-line:hover:not(:disabled) { border-color: var(--muted); }
+.btn-small { padding: 7px 12px; font-size: 14px; border-radius: 10px; }
+
+/* Lobby */
+.lobby { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 20px; align-items: start; }
+.lede { margin: 0; color: var(--muted); max-width: 62ch; }
+.lede b { color: var(--fg); font-weight: 500; }
+.name-row { display: flex; flex-direction: column; gap: 6px; }
+.name-row input {
+  font: inherit; font-size: 18px; font-weight: 500; color: var(--fg);
+  background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; width: 100%;
+}
+.rating-big { display: flex; align-items: baseline; gap: 10px; }
+.rating-big .num { font-size: 48px; font-weight: 700; color: var(--gold); line-height: 1; }
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.stat { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.stat .num { font-size: 16px; font-weight: 700; }
+.actions { display: flex; flex-direction: column; gap: 10px; }
+.right { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.tbl-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th { text-align: left; font-family: var(--mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 500; padding: 0 10px 8px; }
+td { padding: 10px; border-top: 1px solid var(--line); }
+th.r, td.r { text-align: right; }
+td.rk { width: 44px; font-family: var(--mono); color: var(--muted); }
+tr.top1 td.rk { color: var(--gold); } tr.top2 td.rk { color: #d9d4e6; } tr.top3 td.rk { color: #e3a46a; }
+tr.you td { background: rgba(245,196,81,.08); }
+.you-tag { font-family: var(--mono); font-size: 10.5px; color: var(--gold); border: 1px solid var(--gold); border-radius: 6px; padding: 1px 5px; margin-left: 6px; vertical-align: 2px; }
+.empty { color: var(--muted); margin: 0; font-size: 15px; }
+.feed { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.fm { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap: 4px 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.fm:first-child { border-top: 0; }
+.fm .side { min-width: 0; display: flex; flex-direction: column; }
+.fm .side.b { text-align: right; }
+.fm .nm { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fm .sc { font-family: var(--mono); font-size: 13px; color: var(--muted); }
+.fm .won .nm { color: var(--gold); }
+.fm .vs { font-family: var(--display); color: var(--pink); font-size: 18px; }
+.fm .meta { grid-column: 1 / -1; font-family: var(--mono); font-size: 11.5px; color: var(--muted); text-align: center; }
+.rules { color: var(--muted); font-size: 14.5px; }
+.rules summary { cursor: pointer; color: var(--fg); font-weight: 500; }
+.rules ul { padding-left: 20px; margin: 10px 0 0; display: flex; flex-direction: column; gap: 4px; }
+
+/* Match */
+.hud { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: center; gap: 16px; }
+.fighter { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fighter.opp { text-align: right; align-items: flex-end; }
+.fighter .nm { font-family: var(--display); font-size: clamp(20px, 4vw, 28px); line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.fighter.me .nm { color: var(--pink); }
+.fighter.opp .nm { color: var(--violet); }
+.fighter .score { font-family: var(--mono); font-weight: 700; font-size: clamp(28px, 6vw, 44px); line-height: 1; font-variant-numeric: tabular-nums; color: var(--gold); }
+.timer { position: relative; width: 84px; height: 84px; }
+.timer svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.timer circle { fill: none; stroke-width: 7; }
+.timer .bgc { stroke: var(--line); }
+.timer .fgc { stroke: var(--gold); stroke-linecap: round; transition: stroke-dashoffset .2s linear; }
+.timer.hurry .fgc { stroke: var(--pink); }
+.timer .t { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--mono); font-weight: 700; font-size: 22px; }
+.mode-tag { text-align: center; }
+.tug { position: relative; height: 22px; border-radius: 999px; overflow: hidden; background: linear-gradient(90deg, var(--violet), #5b48d6); border: 1px solid var(--line); }
+.tug .mine { position: absolute; inset: 0 auto 0 0; width: 50%; background: linear-gradient(90deg, var(--pink), var(--gold)); transition: width .5s cubic-bezier(.2,.9,.3,1.2); }
+.tug .mid { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 2px; background: var(--fg); opacity: .7; }
+.goalm { display: flex; flex-direction: column; gap: 6px; }
+.goal-track { position: relative; height: 10px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); }
+.goal-fill { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 999px; background: var(--gold); transition: width .5s; }
+.goal-mark { position: absolute; top: -5px; bottom: -5px; left: calc(100% / 1.2); width: 2px; background: var(--fg); }
+.goal-row { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.compose { display: flex; gap: 10px; flex-wrap: wrap; }
+.compose textarea {
+  flex: 1 1 320px; min-width: 0; min-height: 64px; resize: vertical;
+  font: inherit; font-size: 18px; color: var(--fg);
+  background: var(--bg); border: 2px solid var(--line); border-radius: 12px; padding: 12px 14px;
+}
+.compose textarea:focus { border-color: var(--gold); outline: none; }
+.banner {
+  border: 2px solid var(--gold); border-radius: 14px; padding: 16px 18px;
+  background: linear-gradient(135deg, rgba(245,196,81,.18), rgba(255,92,138,.14));
+  display: flex; flex-direction: column; gap: 4px;
+  animation: pop .5s cubic-bezier(.2,.9,.3,1.4);
+}
+.banner h3 { margin: 0; font-family: var(--display); font-weight: 400; font-size: clamp(22px, 4.5vw, 30px); color: var(--gold); line-height: 1.1; text-wrap: balance; }
+.banner p { margin: 0; }
+@keyframes pop { from { transform: scale(.92); opacity: .4; } to { transform: none; opacity: 1; } }
+.cols { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 20px; }
+.cols.solo { grid-template-columns: minmax(0,1fr); }
+.mode-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.entry .who { font-family: var(--mono); font-size: 11.5px; letter-spacing: .04em; color: var(--violet); margin-right: 6px; }
+.fighter .nm .name-btn { vertical-align: bottom; }
+.log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.entry { border-bottom: 1px solid var(--line); padding-bottom: 10px; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px 14px; }
+.entry:last-child { border-bottom: 0; }
+.entry .txt { overflow-wrap: anywhere; }
+.entry .pts { font-family: var(--mono); font-weight: 700; white-space: nowrap; }
+.pts.up { color: var(--good); } .pts.down { color: var(--bad); }
+.tags { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 5px; }
+.tag { font-family: var(--mono); font-size: 11px; padding: 2px 7px; border-radius: 6px; background: var(--bg); border: 1px solid var(--line); color: var(--muted); }
+.tag.plus b { color: var(--good); } .tag.minus b { color: var(--bad); } .tag.mult b { color: var(--gold); }
+.tag.used { text-decoration: line-through; opacity: .7; }
+.tag.roast { border-color: var(--pink); color: var(--fg); }
+.tag.roast b { color: var(--pink); }
+.entry.roasted { border: 1px solid var(--bad); border-radius: 10px; padding: 10px 12px; background: rgba(255,143,107,.08); }
+.entry.roasted .txt::before { content: "ROASTED \00b7 "; font-family: var(--mono); font-size: 11px; letter-spacing: .1em; color: var(--bad); }
+.score.shake { animation: shake .5s; color: var(--bad); }
+@keyframes shake { 0%,100% { transform: none; } 20% { transform: translateX(-6px) rotate(-2deg); } 40% { transform: translateX(6px) rotate(2deg); } 60% { transform: translateX(-4px); } 80% { transform: translateX(4px); } }
+.entry.fresh { animation: slide .35s ease-out; }
+@keyframes slide { from { transform: translateY(-6px); opacity: .2; } to { transform: none; opacity: 1; } }
+.match-foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: center; }
+.wait { color: var(--gold); font-family: var(--mono); font-size: 13px; }
+
+/* Result */
+.verdict { text-align: center; align-items: center; padding-block: 36px; }
+.verdict .word {
+  font-family: var(--display); font-size: clamp(56px, 14vw, 120px); line-height: .9; margin: 0;
+  background: linear-gradient(180deg, #fff3c9, var(--gold) 60%, #d98f1c);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(4px 4px 0 var(--pink));
+  animation: pop .6s cubic-bezier(.2,.9,.3,1.4);
+}
+.verdict.lose .word { background: linear-gradient(180deg, #e6dcf0, var(--violet)); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(4px 4px 0 #3b2a8a); }
+.verdict .sub { color: var(--muted); margin: 0; max-width: 52ch; }
+.final-scores { display: flex; gap: 28px; justify-content: center; flex-wrap: wrap; }
+.final-scores div { display: flex; flex-direction: column; align-items: center; }
+.final-scores .num { font-size: 32px; font-weight: 700; }
+.delta { font-family: var(--mono); font-size: 20px; font-weight: 700; }
+.delta.up { color: var(--good); } .delta.down { color: var(--bad); }
+.row-btns { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+
+/* Overlay */
+.overlay { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgba(12,5,18,.82); backdrop-filter: blur(6px); padding: 24px max(16px, env(safe-area-inset-right, 0px)) 24px max(16px, env(safe-area-inset-left, 0px)); }
+.ov-card { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 14px; max-width: 420px; }
+.ring { width: 120px; height: 120px; border-radius: 50%; display: grid; place-items: center; position: relative; }
+.ring::before { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--gold); border-right-color: var(--pink); animation: spin 1.1s linear infinite; }
+.ring svg { width: 56px; height: 56px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.ov-card h2 { margin: 0; font-family: var(--display); font-weight: 400; font-size: 30px; }
+.ov-card p { margin: 0; color: var(--muted); }
+.count { font-family: var(--display); font-size: clamp(90px, 25vw, 180px); line-height: 1; color: var(--gold); filter: drop-shadow(5px 5px 0 var(--pink)); }
+.count.go { animation: zoom .8s ease-out; }
+@keyframes zoom { from { transform: scale(1.8); opacity: 0; } 30% { opacity: 1; } to { transform: scale(1); } }
+
+.toast {
+  position: fixed; z-index: 60; left: 50%; bottom: max(24px, env(safe-area-inset-bottom, 0px));
+  transform: translate(-50%, 20px); opacity: 0; pointer-events: none;
+  background: var(--fg); color: var(--bg); font-weight: 500; padding: 10px 16px; border-radius: 10px;
+  max-width: calc(100% - 32px); text-align: center; transition: opacity .25s, transform .25s;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.popup {
+  position: fixed; z-index: 55; pointer-events: none;
+  font-family: var(--mono); font-weight: 700; font-size: 28px; color: var(--gold);
+  text-shadow: 2px 2px 0 var(--pink);
+  animation: floatUp 1.2s ease-out forwards;
+}
+.popup.neg { color: var(--bad); text-shadow: 2px 2px 0 #3b2a8a; }
+@keyframes floatUp { from { transform: translate(-50%, 0) scale(.8); opacity: 0; } 15% { opacity: 1; transform: translate(-50%, -10px) scale(1.15); } to { transform: translate(-50%, -90px) scale(1); opacity: 0; } }
+
+@media (max-width: 860px) {
+  .lobby { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 680px) {
+  .cols { grid-template-columns: minmax(0,1fr); }
+  .hide-sm { display: none; }
+  .timer { width: 68px; height: 68px; }
+  .compose .btn-gold { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before { animation: none !important; transition: none !important; }
+}
+/* Accounts */
+.auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 4px; }
+.auth-tabs button { background: transparent; color: var(--muted); padding: 9px 10px; border-radius: 9px; font-weight: 500; }
+.auth-tabs button[aria-selected="true"] { background: var(--panel2); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line); }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field input {
+  font: inherit; font-size: 17px; color: var(--fg);
+  background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; width: 100%;
+}
+.field input:focus { outline: none; border-color: var(--gold); }
+.auth-err { margin: 0; color: var(--bad); font-size: 14.5px; min-height: 1.4em; }
+.hint { margin: 0; color: var(--muted); font-size: 14px; }
+.who { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.who .nm { font-family: var(--display); font-size: 28px; color: var(--pink); line-height: 1.1; overflow-wrap: anywhere; }
+.linkish { background: none; border: 0; color: var(--muted); text-decoration: underline; padding: 4px; font-size: 14px; }
+.linkish:hover { color: var(--fg); }
+.grader-note[data-state="failed"] { color: var(--bad); }
+.grader-note[data-state="ready"] { color: var(--good); }
+.notes { grid-column: 1 / -1; font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+/* Profiles */
+.name-btn { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: inherit; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.name-btn:hover { text-decoration-color: currentColor; }
+.profile-card { width: min(460px, 100%); max-height: calc(100vh - 48px); overflow-y: auto; text-align: left; position: relative; }
+.profile-card .x { position: absolute; top: 12px; right: 12px; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 50%; width: 36px; height: 36px; font-size: 18px; line-height: 1; }
+.profile-card .pname { font-family: var(--display); font-size: 32px; color: var(--pink); line-height: 1.1; margin: 0; padding-right: 44px; overflow-wrap: anywhere; }
+.profile-card .since { color: var(--muted); font-size: 14px; margin: 0; }
+.profile-card .rating-big .num { font-size: 40px; }
+.pstats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.plist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.plist li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14.5px; }
+.plist li:first-child { border-top: 0; }
+.plist .res { font-family: var(--mono); font-size: 12.5px; white-space: nowrap; }
+.plist .res.w { color: var(--good); } .plist .res.l { color: var(--bad); }
+.modbox { display: flex; flex-direction: column; gap: 10px; border-top: 1px dashed var(--bad); padding-top: 14px; }
+.modbox .cap { color: var(--bad); }
+#banBtn { border-color: var(--bad); color: var(--bad); }
+#banBtn.armed { background: var(--bad); color: var(--bg); }
+.mod-tag { font-family: var(--mono); font-size: 10.5px; color: var(--violet); border: 1px solid var(--violet); border-radius: 6px; padding: 1px 5px; margin-left: 8px; vertical-align: 4px; }
+</style>
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+<canvas id="fx" aria-hidden="true"></canvas>
+
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0b8"/><stop offset=".6" stop-color="#f5c451"/><stop offset="1" stop-color="#c47f12"/></linearGradient></defs>
+        <path d="M8 48 L4 16 L20 30 L32 8 L44 30 L60 16 L56 48 Z" fill="url(#cg)" stroke="#2a1503" stroke-width="2.5" stroke-linejoin="round"/>
+        <rect x="8" y="48" width="48" height="8" rx="2" fill="url(#cg)" stroke="#2a1503" stroke-width="2.5"/>
+        <circle cx="32" cy="36" r="4.5" fill="#ff5c8a" stroke="#2a1503" stroke-width="2"/>
+        <circle cx="18" cy="40" r="3" fill="#8f7bff" stroke="#2a1503" stroke-width="2"/>
+        <circle cx="46" cy="40" r="3" fill="#8f7bff" stroke="#2a1503" stroke-width="2"/>
+      </svg>
+      <h1>Unmatched Ego Checker</h1>
+    </div>
+    <span class="pill" id="netPill" data-state="connecting"><i></i><span id="netText">Connecting…</span></span>
+  </header>
+
+  <!-- LOBBY -->
+  <main id="screen-lobby">
+    <div class="lobby">
+      <section class="panel">
+        <p class="lede">Brag in full sentences. The scanner rates each one in <b>ego points</b>. Win ranked 2-minute matches to climb the leaderboard. Pass <b>100,000</b> and you'll almost be unmatched. The Champ is still ahead.</p>
+
+        <!-- Signed out -->
+        <div id="authBox" class="actions">
+          <div class="auth-tabs" role="tablist">
+            <button type="button" role="tab" id="tabIn" aria-selected="true">Sign in</button>
+            <button type="button" role="tab" id="tabUp" aria-selected="false">Create account</button>
+          </div>
+          <form id="authForm" class="actions" autocomplete="on">
+            <div class="field">
+              <label class="cap" for="authName">Username</label>
+              <input id="authName" name="username" autocomplete="username" maxlength="20" spellcheck="false" autocapitalize="off">
+            </div>
+            <div class="field">
+              <label class="cap" for="authPw">Password</label>
+              <input id="authPw" name="password" type="password" autocomplete="current-password" maxlength="100">
+            </div>
+            <div class="field" id="pw2Field" hidden>
+              <label class="cap" for="authPw2">Repeat password</label>
+              <input id="authPw2" type="password" autocomplete="new-password" maxlength="100">
+            </div>
+            <p class="auth-err" id="authErr" role="alert"></p>
+            <button class="btn-gold" type="submit" id="authBtn">Sign in</button>
+          </form>
+          <p class="hint" id="authHint">Ranked matches need an account. Practice works without one.</p>
+        </div>
+
+        <!-- Signed in -->
+        <div id="meBox" class="actions" hidden>
+          <div class="who">
+            <span class="nm" id="meName">You</span>
+            <button class="linkish" type="button" id="signOutBtn">Sign out</button>
+          </div>
+          <div>
+            <div class="cap">Ranked rating</div>
+            <div class="rating-big"><span class="num" id="meRating">1,000</span></div>
+          </div>
+          <div class="stats">
+            <div class="stat"><span class="cap">Record</span><span class="num" id="meRecord">0W · 0L · 0D</span></div>
+            <div class="stat"><span class="cap">Best score</span><span class="num" id="meBest">0</span></div>
+          </div>
+          <div class="mode-btns">
+            <button class="btn-gold" id="findBtn" type="button" disabled>Ranked 1v1</button>
+            <button class="btn-gold" id="find2Btn" type="button" disabled>Ranked 2v2</button>
+          </div>
+        </div>
+
+        <button class="btn-line" id="practiceBtn" type="button">Practice solo</button>
+        <p class="hint grader-note" id="graderNote" data-state="loading">Loading the AI grader…</p>
+
+        <details class="rules">
+          <summary>How it works</summary>
+          <ul>
+            <li>A small AI model reads each sentence and rates how egotistical it sounds, from humble to unmatched. No single word is worth points on its own: the meaning of the whole sentence counts.</li>
+            <li>No repeats, judged by meaning: saying an earlier brag in new words scores half, and near-copies of anything said this match are rejected.</li>
+            <li>One sentence every 2 seconds. Very short sentences count less, and made-up gibberish words cost 500 each.</li>
+            <li>Roast your rival (talk to "you" or use their name). The AI judges how harsh it is, and harsher roasts take more of their points.</li>
+            <li>Humble talk and complimenting other people score below zero. Everyday or random sentences that aren't brags score nothing.</li>
+            <li>Ratings start at 1,000 and climb slowly: up to 20 points a match for your first 10 games, then up to 12. Only your first 3 matches against the same rival each day count.</li>
+            <li>You can't be matched with accounts that were used on your own device, and wins only count against active players who aren't brand new.</li>
+            <li>2v2: you and a teammate face another pair. Your team score is both of your points added up. Roasts hit the rival you name, or the enemy with the most points if you don't name one.</li>
+            <li>Click any player's name to see their profile.</li>
+          </ul>
+        </details>
+      </section>
+
+      <div class="right">
+        <section class="panel">
+          <h2 class="sec">Leaderboard</h2>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>#</th><th>Player</th><th class="r">Rating</th><th class="r">W–L</th><th class="r hide-sm">Best</th></tr></thead>
+              <tbody id="boardBody"></tbody>
+            </table>
+          </div>
+          <p class="empty" id="boardEmpty">No ranked matches yet. Create an account and play one to get on the board.</p>
+        </section>
+        <section class="panel">
+          <h2 class="sec">Recent ranked matches</h2>
+          <ul class="feed" id="feed"></ul>
+          <p class="empty" id="feedEmpty">Finished ranked matches show up here for everyone.</p>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- MATCH -->
+  <main id="screen-match" hidden>
+    <div class="panel">
+      <div class="hud">
+        <div class="fighter me">
+          <span class="cap" id="youRating">You</span>
+          <span class="nm" id="youName">You</span>
+          <span class="score" id="youScore">0</span>
+        </div>
+        <div class="mode-tag">
+          <div class="timer" id="timer">
+            <svg viewBox="0 0 64 64"><circle class="bgc" cx="32" cy="32" r="27"/><circle class="fgc" id="timerArc" cx="32" cy="32" r="27" stroke-dasharray="169.6" stroke-dashoffset="0"/></svg>
+            <span class="t" id="timerTxt">120</span>
+          </div>
+          <div class="cap" id="matchMode">Ranked</div>
+        </div>
+        <div class="fighter opp" id="oppSide">
+          <span class="cap" id="oppRating">Rival</span>
+          <span class="nm" id="oppName">Rival</span>
+          <span class="score" id="oppScore">0</span>
+        </div>
+      </div>
+      <div class="tug" id="tug" aria-hidden="true"><div class="mine" id="tugMine"></div><div class="mid"></div></div>
+      <div class="goalm">
+        <div class="goal-track" role="progressbar" aria-label="Road to 100,000" aria-valuemin="0" aria-valuemax="120000" id="goalTrack"><div class="goal-fill" id="goalFill"></div><div class="goal-mark"></div></div>
+        <div class="goal-row"><span>Road to 100k</span><span>The Champ: off the chart</span></div>
+      </div>
+      <form class="compose" id="composeForm" autocomplete="off">
+        <label class="cap" for="egoInput" style="flex-basis:100%">One brag every 2 seconds. Enter to send. No repeats.</label>
+        <textarea id="egoInput" maxlength="200" placeholder="I am the most flawless legend in the galaxy"></textarea>
+        <button class="btn-gold" type="submit" id="sendBtn">Scan it</button>
+      </form>
+      <div class="banner" id="matchBanner" hidden>
+        <h3>You almost have an unmatched ego…</h3>
+        <p>…besides the Champ. Over 100,000 points and the Champ is still ahead.</p>
+      </div>
+      <div class="match-foot">
+        <span class="wait" id="waitNote" hidden>Time! Waiting for your rival's final score…</span>
+        <span></span>
+        <button class="btn-line btn-small" id="leaveBtn" type="button">Forfeit</button>
+      </div>
+    </div>
+    <div class="cols" id="cols" style="margin-top:20px">
+      <section class="panel">
+        <div class="cap" id="myColCap">Your sentences</div>
+        <ol class="log" id="myLog"></ol>
+        <p class="empty" id="myEmpty">Nothing yet. Start bragging.</p>
+      </section>
+      <section class="panel" id="oppCol">
+        <div class="cap" id="oppColCap">Rival's sentences</div>
+        <ol class="log" id="oppLog"></ol>
+        <p class="empty" id="oppEmpty">Your rival hasn't said anything yet.</p>
+      </section>
+    </div>
+  </main>
+
+  <!-- RESULT -->
+  <main id="screen-result" hidden>
+    <section class="panel verdict" id="verdict">
+      <h2 class="word" id="vWord">Victory</h2>
+      <p class="sub" id="vSub"></p>
+      <div class="final-scores">
+        <div><span class="cap" id="vYouLbl">You</span><span class="num" id="vYou">0</span></div>
+        <div id="vOppBox"><span class="cap" id="vOppLbl">Rival</span><span class="num" id="vOpp">0</span></div>
+      </div>
+      <div class="delta" id="vDelta"></div>
+      <div class="banner" id="vBanner" hidden>
+        <h3>You almost have an unmatched ego…</h3>
+        <p>…besides the Champ.</p>
+      </div>
+      <div class="row-btns">
+        <button class="btn-gold" id="againBtn" type="button">Find another match</button>
+        <button class="btn-line" id="lobbyBtn" type="button">Back to lobby</button>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="overlay" id="overlay" hidden>
+  <div class="ov-card" id="ovSearch" hidden>
+    <div class="ring"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M8 48 L4 16 L20 30 L32 8 L44 30 L60 16 L56 48 Z" fill="#f5c451"/></svg></div>
+    <h2 id="searchTitle">Looking for a rival…</h2>
+    <p><span class="num" id="searchSecs">0</span>s · <span id="searchOnline">0</span> online</p>
+    <p id="searchQueue" hidden></p>
+    <p>Send the link to a friend so they can join the queue.</p>
+    <button class="btn-line" id="cancelSearch" type="button">Cancel</button>
+  </div>
+  <div class="ov-card" id="ovCount" hidden>
+    <p class="cap" id="countVs">vs</p>
+    <div class="count" id="countNum">3</div>
+  </div>
+</div>
+<div class="overlay" id="profileOv" hidden>
+  <section class="panel profile-card" role="dialog" aria-modal="true" aria-labelledby="pName">
+    <button class="x" type="button" id="pClose" aria-label="Close profile">&times;</button>
+    <h2 class="pname" id="pName">Player</h2>
+    <p class="since" id="pSince"></p>
+    <div>
+      <div class="cap">Ranked rating</div>
+      <div class="rating-big"><span class="num" id="pRating">1,000</span></div>
+    </div>
+    <div class="pstats">
+      <div class="stat"><span class="cap">Record</span><span class="num" id="pRecord">0W · 0L · 0D</span></div>
+      <div class="stat"><span class="cap">Win rate</span><span class="num" id="pRate">–</span></div>
+      <div class="stat"><span class="cap">Best score</span><span class="num" id="pBest">0</span></div>
+      <div class="stat"><span class="cap">Status</span><span class="num" id="pStatus">Offline</span></div>
+    </div>
+    <div class="cap">Recent ranked matches</div>
+    <ul class="plist" id="pMatches"></ul>
+    <p class="empty" id="pNoMatches">No ranked matches yet.</p>
+    <div class="modbox" id="modBox" hidden>
+      <div class="cap">Moderator</div>
+      <div class="field" id="modKeyRow" hidden>
+        <label class="cap" for="modKeyIn">Mod key (needed once on this device)</label>
+        <input id="modKeyIn" type="password" autocomplete="off" spellcheck="false">
+      </div>
+      <p class="hint" id="altInfo"></p>
+      <button class="btn-line" type="button" id="banBtn">Ban player</button>
+      <p class="hint" id="modMsg">Banning deletes their account, rating and match history. They can still make a new account.</p>
+    </div>
+  </section>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script type="module">
+  // Small language model for grading sentences (loads in the background, cached by the browser).
+  import { pipeline, env } from "https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2";
+  env.allowLocalModels = false;
+  window.uecML = { pipeline: pipeline };
+  window.dispatchEvent(new Event("uec-ml"));
+</script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js" integrity="sha384-u4uqeACkFcoKl57rBQJHVGDd1pqhW4w8X3WjTu1ZksPdxoLqdt34jpoNkJisE25W" crossorigin="anonymous"></script>
+<script>
+(function () {
+  "use strict";
+  var BASE = "uec-ego-v1";
+  var BROKER = "wss://broker.hivemq.com:8884/mqtt";
+  var ROUND_MS = 120000, GOAL = 100000;
+  // Rating moves slowly: up to 20 a match while you're new, then up to 12.
+  var K_NEW = 20, K_SETTLED = 12, K = K_NEW;
+  function kFor(games) { return games < 10 ? K_NEW : K_SETTLED; }
+  var LINE_MAX = 15000, ROAST_CAP = 8000, MAX_BEST = 1000000;
+  var COOLDOWN_MS = 2000;
+  var PW_ITER = 150000, SAME_RIVAL_PER_DAY = 3;
+  // Banned for hacked scores or win farming.
+  var BLOCKED = { u1fniyk50onp: 1, taz1326tmjp9: 1, "0ffq1jhun3j7": 1 };
+  var BANNED_NAMES = { "i3mb7y": 1, "1qdhxji": 1, "7y3mwc": 1 };   // hx() of each name
+  // Moderators, and the public half of the mod signing key (bans must be signed with the private half).
+  var MOD_UIDS = { bouaz8jhincqxl57ka: 1 };
+  var MOD_PUB = { kty: "EC", crv: "P-256", x: "uyzeE4V-zH5jsUdH1uhN534A7X2DuQPkAKRKA_Yr4E8", y: "J2KkC71_o8hrXELiEDggkBenjjLwl-IT5O6mZaKQWBY" };
+
+  var $ = function (id) { return document.getElementById(id); };
+  var fmt = function (n) { return Math.round(n).toLocaleString("en-US"); };
+  function num(x, min, max, d) { x = Number(x); return isFinite(x) ? Math.min(max, Math.max(min, x)) : d; }
+  function cleanName(s) { return String(s == null ? "" : s).replace(/[^A-Za-z0-9_]/g, "").slice(0, 20); }
+  function safeId(s) { return String(s || "").replace(/[^a-z0-9]/gi, "").slice(0, 24); }
+  function rid() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
+  function h(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function lsGet(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
+  function lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  var reduceMotion = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var slot = (new URLSearchParams(location.search).get("p") || "").replace(/[^a-z0-9]/gi, "").slice(0, 8);
+  var SFX = slot ? "-" + slot : "";
+
+  /* ---------- Scoring (word table is hashed so it can't be read) ---------- */
+  var T = {"723wz7":"s","1v73mum":"s","1pnbkz6":"s","eqvbv7":"s","eealpg":"s","1bp9c8z":"s","1syu7ay":"s","1x9i9tt":"s","1to8kes":"s","1dn6k3s":"s","1f5wqvi":"s","13awng3":"s","1d37ddy":"b12","1x7tcn3":"b15","djqrtp":"b15","h7y7o9":"b15","lw3f5h":"b15","hbyltp":"b13","1fzh891":"b13","sfap5v":"b14","uvc3yv":"b9","19cn6nz":"b8","wu6lzz":"b10","2wc0tn":"b12","2zh2eb":"b15","citn9j":"b13","mynfrm":"b13","17aomwm":"b20","aj3wj7":"b20","162s5of":"b12","1b44qx7":"b10","12e8msr":"b16","5ycum9":"b15","zg0o1l":"b15","ci4gy1":"b12","o5813t":"b11","5iacz7":"b13","d68gdv":"b11","b8ps4u":"b9","nseyt9":"b9","11kiv1f":"b9","1kri7t1":"b10","1hm1ynj":"b10","7heshb":"b10","tzuq49":"b9","1gzt767":"b9","lzibk6":"b4","e3q04v":"b4","7eqx8o":"b8","o9re27":"b13","1oyst56":"b15","n9ae2m":"b10","19ggnub":"b7","g0e98y":"b12","8d6hql":"b13","28l03c":"b12","1soku7n":"b10","1weuflp":"b9","1xlsrkp":"b5","japsd5":"b7","mvagyn":"b6","1fgeya1":"b14","ubwcvi":"b14","365vul":"b18","vpp7zo":"b18","1jtvi0m":"b16","1genwog":"b14","a5kyqw":"b9","1l2p1hu":"b8","1acnm01":"b11","hox5en":"b11","1ldxmqn":"b6","pl787i":"b7","1i29s5x":"b3","qkh7kq":"b6","sr3srq":"b5","fr1vsg":"b4","1ma0z4p":"b5","t6rtxv":"b5","29j7ae":"b18","17xyjfu":"b9","1qpwus5":"b12","zihl6y":"b10","1cl6ewx":"b9","15ht48i":"b20","1t9sjta":"b9","192fhup":"b13","16gmn5r":"b12","1unh3ik":"b13","179u45d":"b16","1f8ix9j":"b15","1s80au4":"b14","illc65":"b14","1kspp6p":"b10","gvjl7u":"b12","id908n":"b10","1hhzee":"b10","1h20s05":"b8","vhsf07":"b9","19q75cq":"b5","1hbl62a":"b9","1tiii5w":"b8","1u4eam9":"b8","3iwxnd":"b9","tqyt9u":"b7","1edrih4":"b10","ik6nhx":"b8","ijcpo4":"b9","1vi8ica":"b9","1vlkv3d":"b8","zcetad":"b9","1nlmapp":"b9","17tyh4a":"b11","1d9o4bb":"b8","xvrerr":"b8","ciknvc":"b9","2yjhyl":"b10","1ajccd8":"b9","h8wv9k":"b9","4uu7d4":"b9","7ilq1z":"b9","1kg4s7r":"b10","bn9zl9":"b15","earuin":"b15","a922ql":"b18","121ssag":"b11","1m364y7":"b11","k8nsx0":"b9","xhmzem":"b11","bujhn8":"b11","15u0xl7":"b11","1x3hszu":"b8","13pdnwb":"b7","14whvg0":"b8","103nfxo":"b11","qxe59n":"b14","1yd4zjp":"b16","1alcebw":"b16","1e60pd1":"b17","1kcc020":"b16","o6otzt":"b12","zlz9qo":"b11","e39jnd":"b10","46k0e1":"b10","1fi3t1s":"b9","69nhvn":"b11","1brms6k":"b11","1ptcmws":"b12","1vki8ho":"b11","e6w50p":"b11","18j8wtu":"b12","1po1u5e":"b12","gc0i6a":"b11","bc1ki9":"b13","9csre3":"b10","pvborh":"b11","1puzi4q":"b10","5279kj":"b16","182qy98":"b15","x3yzbf":"b12","mgli0z":"b11","2kdy5f":"b10","xyxs8m":"b12","1qshm2h":"b11","h5wiem":"b13","1j9fx2i":"b11","1krqm7u":"b12","14a3hne":"b11","ejcbit":"b15","obvdtt":"b13","7lnuvg":"b11","15wgsfn":"b11","1u4mju1":"b10","5icq5a":"b14","1jrtevb":"b11","938mhh":"b11","u9pul7":"b10","4hqt11":"b10","14kik1b":"b10","11emkmn":"b10","1m1y99o":"b11","1k92kg2":"b14","5o5k3m":"b13","1q1l3f1":"b13","9mxcxa":"b10","o5j9j0":"b10","1cm6i2e":"b12","11tdv04":"b12","1iig403":"b12","1ku320":"b13","1l2wt0s":"b11","u8dwfd":"b14","iiils2":"b14","4loe8d":"b9","1p36oxz":"b10","1a3k6ta":"b9","1yzzrp9":"b9","7hlyq3":"b13","1s0wu33":"b11","s6z4vx":"b14","j3l885":"b13","56fgxh":"h9","qfbedu":"h9","truwt3":"h9","qtcvg":"h5","ikbwph":"h5","48wcn3":"h12","jfk2as":"h12","1be7vgh":"h5","4rpn1k":"h5","12b7zhu":"h7","69mhfa":"h3","1la0ra0":"h3","1mxs2fw":"h3","8m2xly":"h3","1y12c6p":"h5","59sbui":"h4","6kb9bv":"h3","1l8syf2":"h4","1gcq842":"h4","18xppcd":"h8","1vksq1c":"h7","36ftsp":"h7","uui4nv":"h3","16xe78h":"h3","18yrk0v":"h8","1o14py0":"h2","1knr93e":"h2","1qwf7yj":"h5","r4v8w3":"h1","19ug23n":"h1","1e8fmem":"h1","1chbif5":"h6","17ri9mm":"h5","yl41jg":"h7","1ovig8t":"h7","t55gtn":"h5","1v90ba4":"h6","1wo7egn":"h6","j6bb6":"h5","yxjdjy":"h8","129a5hq":"h9","709b4e":"h6","12eaamd":"h4","cchu5s":"h2","1ijy3dq":"h5","1kudo1c":"h5","10ameq1":"r15","1dxuqjt":"r15","g1gppu":"r12","evegc2":"r14","hbtj4b":"r14","1nt2m5j":"r12","qwpg6w":"r12","9c35sn":"r12","12qwz0v":"r14","1wqy8ts":"r10","1kcdrh1":"r9","t4za5i":"r12","1lcff81":"r9","11sge8s":"r15","149ffo3":"r8","kpqwdq":"r12","1u4zxay":"r15","1cfrjza":"r13","1bl335r":"r13","1yqyl0k":"r13","1keujwe":"r8","8ztfki":"r14","18al0fe":"r13","1fdaygd":"r7","11hsila":"r9","1277e5t":"r10","a5md9e":"r13","1tkmm52":"r9","1bd99tm":"r9","188v1qq":"r10","1svs20j":"r10","notvd7":"r12","runwrs":"r9","xgzxa4":"r11","1vl8jkw":"r12","peb3mn":"r10","uef4tx":"r11","1t9zb0q":"r13","1ajf7lc":"r13","3f190r":"r12","u7rbed":"r10","1ssuzxd":"r11","4h7ayz":"r9","15qw1a4":"r9","2wxjdd":"r10","19xc093":"r11","4kh645":"r12","1c8fbq4":"i","1jlqj4a":"i","1kupr7n":"i","1u9wr07":"i","12dynvf":"i","9q19iu":"i","8n5w6m":"i","jhtcih":"i","b90y9d":"i","x9cs76":"i","1n4y86r":"i","1wmvtz2":"i","1jmvmd3":"i","ty6xvc":"i","bv4mw5":"i","9f6fkv":"i","h2k05o":"i","em565a":"i","sd7ayx":"i","1seja1p":"i","1q5367u":"i","tdp2m2":"i","buakzv":"i","t7cyzh":"i","1qx396m":"i","1ftj3gp":"n","1sfcz0n":"n","2botbt":"n","18qaeka":"n","1tpvuy7":"n","fcdok8":"n","1ruhkb6":"n","fnufsf":"n","1sbke6m":"n","lblmbf":"n","x17kbo":"n","1r9hq1q":"n","1s9dq2j":"n","1q8o81m":"n","19eokef":"n","1i0suja":"n","l10tfn":"n","1d9qc89":"n","7vytu2":"n","16hctk7":"n","gax17f":"n","reh7lw":"n","1ket9fy":"n","86l8te":"n","121y0na":"n","15ae0in":"n","9s66k2":"n","1wtajff":"p25","1g57e4t":"p18","1s4bo3h":"p18","17a5e1f":"p18","147zoc6":"p18","19w40v9":"p18","11tlz1p":"p18","1gb01c0":"p30","1g66bkg":"p20","v3j033":"p20","1qqckos":"p20","15w21jz":"p20","j6dga2":"p25","1dqidee":"p25","b2ckbu":"p25","1ia9yjq":"p22","3zaoa1":"p22","1ueefr4":"p22","zt34p9":"p22","xviiuc":"p22","cyma95":"p22","16va6l7":"p18","l5la5p":"p18","ob6vfu":"p22","1229tf1":"p22","unidru":"p12","1rp1dgp":"p16","1lr53wz":"p12","1jvqflj":"p22","ga1os6":"p24","qnpgbh":"p22","d24hga":"p20","k5iwxv":"p20","1a7ac0n":"p14","jeghjm":"p20","lmm2vy":"p18","3kzrpb":"p18","7qtt3w":"p18","8p43om":"p16"};
+  function hx(s) { s = "uec|" + s; var x = 0x811c9dc5; for (var i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 0x01000193) >>> 0; } return x.toString(36); }
+  function look(s) { return T[hx(s)] || null; }
+  /* Gibberish detector: a letter-pattern model trained on 220,000 English words. */
+  var TRI = "8979aaa99eda8aa7f9688ccihgzk979bbahdlg785i8f78a8dffjev5uuk5uug6qu7uu6uu6uu7uuueuu5wsw8ww5aww8wj3ww7sj9wqw9jw7uuu3uug3luuuu7uu8qu9qiuboubf9bhddkfih785g7b89a8ak5dot6ttt6ttt5mt5tt4tt6tt7tttmtt5ttt6ttd8tt6nc6tt5tt7tjt9tt5uuu4uuu7uunuu5uuoou8upu4uufgaaomenplka61dit87dtinjpjt3ppp5ppg7ppppp5ppppp4pkpipp4qqq5qq95jqbl76lq9kq8kgqcqq4sss5ssm4ssjss5sssss7sos9ss4mpq4vvp5vvqvi5ovovv7vqv8vv6ttt5tln7ttttt2ttttp8tttdttd89bdcgjenhaaac8p68b74eaggt5www6ow78ww8we6ww49e9wwwbwwjoooiooojoooooiooooo0oooooo6uuu2uu88uuuuu6uuuuu8quuiuu7q7r6sq88qcadc87cmr65mbwapw6vjq5vv58ovmov7vv4hv8vbvblvnimjrvkokrmbe0vavaeevivmvmv4rrr3rrr4rrjrr6rrirrbrrrlrr4rrr6rr55rrnrr5rr8rrdrrrerr4lll3lll6lllglelllllllll4ll3mii4mim9mmmig4diimb7immmmm6nnn6nnj6nnjnn3nnnnnbnen5nnaaaaaaaaaaaaaaaaaaaaaaaaaaaibcaicbddid466iai68bdiiiii89amdapph6hl2mh9pubbkbpluepd9p8q5qv67v7dik8ve8l6avqvbvb8fg85efd5bkbae8gm8cgaaesbk69kcbhgemdssca98gj8bafgjmmn1akkg83gk9oiaohaooah3eohogk87gsi4l7d6smab86hs8fi9ogscsb6jnd5jfj7nhb9d7hncde8hfn9j4dg99gibkhjd5a3efl688lehnjfa4eii6iie7iieeb4eiaii6iiiii87gii3fpb4pedhiajpdfdcpfpbj78ecd8hdl6rd5cc9dpjfbcdirco367jl5hli5tme7c76tidjbphtam88j879i8f7jcfka9ljk95dljkfi4kbaadfefbkf7c8fck489adefff48hmk7jt38lmahf76taa9btitbtajjjjjjjjdjjjjjjjjjjj0jjjjje7a879fbh5ocbacabiab7ffgn8k7ai8m8ll86qch9ma9gq63cqiucoa9jdp4ip83rnggk6mxahabpixfmbhc88gf8jgjf7a8rcj574rgjbljb5pjl3plp4ppppj7ppihpdippcpg59eb8afd9o87b6aejc9cioeobj68efj9hhe2njcch6fnngcfncn9n56bdd6aef8oo99caeod8ddkaokj37nne5jjj4nnjjj3nnnjfannn98daaaaaaaaaaaaaaaaaaaaaaaaaaah96cdgbdbid6d6ldl576digiefa7nnn4nnn5nn4jn8nnajndnnn7nd5jjjajj7ajj7jj3jj7jj8jjjbjj9kkk4kkk4kkkkk3kkbkk6kkkkkk7ea8bbacehf6c6idg489lfcjfg95ggg7ggg6gg6gg5gg8gg5gggggg6fff5fffbff4ff7ff6ffbfbf8ff4hhh6hdh8hhhhh4hhdhh7hhh8hh8b8acbcigji4d77cg886delkkgdaiii1iiiciiiii9iiiii4iiiiii6ccc6cc64ccccccccccccccccc87ttt1ttt8ttttp9tttttbttt6tp4iii4iie4iiiii7iiiii8iiieii6ggg4ggg6ggggg4ggggg6gggggg7cbaeibebke6b78dl6987daaaib6hhh5hh8ahh8hh6hh4hh7hhh9hhbbbbbbbbbbbbbbbbbbbb3bbbbbb3rrr6rrl5rrrrr4rrrrr8rrrarrbn6i5nnc7nhhfi6binn3ainnenc6kkk4bka7kk7ek9kk5gk6kgkekahc8ahcbjbmd488fgq566qqqgffd8ggg2ggg4ggggg6gggggggggggg6fff4ffb7fffff3ffbfffffffffaaaaaaaaaaaaaaaaaaaaaaaaaaaceagalcball7fdacl677glbggd3bbbbbbbb6bbbbb5bbbbbbbbb6bbaaaaaaaaaaaaaaaaaaaaaaaaaaambbcehghfkg3a7l9n6a5beknhnb4bbbbbbbbbbbbb5bb7bbbbbbbbb6ooo6oo75oo9oo5ooboo5oooboo8ddd6ddddddddd2ddddd9ddd8dd7gfagfjjcuq7b687o699hjgujq5bbbbbbbbbbb5bbbbbbbb5bbbbbbbbbbbbbbbbbbbb6bb4bbbbbbbbb5fgh5gki5qk9db6fv7gcblev9o86ba7a9gtipt8d689m976ectmtbfaaaaaaaaaaaaaaaaaaaaaaaaaaaaafg5chb8hh6bbcdre8chlarar44rrr4rrr5rrrrr5rrrrr7rrrarr3eee5eee6eeeea5eeeeeaeeeaeeeiii2iii4iiiii4iiiiiiiiiiiibd9cbfbebmk764d7j79a8dfhijd6cccccc38cccccccc6ccccccccchhhhhhhhhhhhhhhhhhhh0hhhhhc4sss5sss5sssss4sssss8sss8ssfllllllfdllhlldllllbllllll07ttp7gtk3tteif5nt7lp8tmtat8dadefflsdko37ad9s677llssmohaaaaaaaaaaaaaaaaaaaaaaaaaaa5ccc8ccc6ccc8c5ccccccccccccaaaaaaaaaaaaaaaaaaaaaaaaaaa7h7feqdmmqm8badaqc66qqmjqk32eee3eeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaan88e4hbgbog697kcn8b7dfejbe85iii5iii6iiaii4ii6ii7iiiiii3hhhdhh7hhh7hh7hh5hh6hhhdhh9nnn4gnb5nn4gjanncgnbnnn7nb9d88daeedik996dai48becfell65jjj9jjj5jj6jj6jjbjj3jjjjjjammm1mmm7mge9mfmmammemhm9mm4kkk3kkk7gkkkk5gkdkkagkkbk96d6bbbbhgpgbc68aud48aapjncf5iii6iii9iiiii6iiiii2iiieie7ddd4ddd3dddd6dddddddddddddbppl3ppp6pppppcpppppfppp2pk3lll6lll3lllll5lllllfllllllbnnn0nnnennnnnbnnnnggnnnnnncd8bdf9fcoh865b8m7899e8clga4hhh7hhc6hh7hh6hh4hhhhhhhhhbbbbbbbbbbbbbbbbbbbb3bbbbbb4rrr7rrr5rrrrr3rrrrr9rrrarncdam9mm69mcc6g79mmm5cmcmdm46ggg9gg34ggggg8gg8aggggggga8b4dbffiele5989al77dhfpjlpd5jjj2jjj5jjjjj7jjjjjjjjjjjf3kkk5kkc5kkkkk4kkckkkkkkgkkaaaaaaaaaaaaaaaaaaaaaaaaaaacdeecfefaoe685dcog6bkodooo49ddd6ddd9ddddd3ddddd7ddddd6aaaaaaaaaaaaaaaaaaaaaaaaaaaq9967ccjlua7a7nco686dcglok86cpg5ipp7pl9lp5pp4gd6pjphpc7mdh8tp77t9apm6jn9j38tttdmfbike9hdk7po8i8bmrbhlbvhvhv1eea5ndhfdna7a7n7r7a8lcennb57qlj67lk6qq7kj6lq8ia5qkqdla4hqq6m9i6qq99b7iq6fq8qmqcqb6nnn3njn9njfed4nndgh9njn7n9ag98ia7qhmea94aeq957iaqjkca5jjd4jjjdjjjjj5jjjjj3jjjjjj7dgf5glb5l99f7bdlfdaelglbl57gfb5dji5ph5ck8dvidbcegv6l858mj5jpp3ptgcc67tphtbjktftc9i785gcg7jjeib8lnh93dhhxed8db8afd8fcri688n6r9894fhgkfe7ikl8hk55slahl8ds7a5ashsgscmmmmmmmmmmmmmmmmmmmm0mmmmmh7cac8cce6ihb8b7bla9aecduam4dh9laosc8wiidjabdp26csiwgs86hem5hu75pmdgh8mu5g8cpeubj6hh74imchiqfc6bf9q486qhmfqjf5ppp3ppp4pplpl5ppelpdpppflg5dfc6eha5oobde5gob9ckogodo76r6i8fmb7rrgik85gkd49rrrcm97bfc5bfd8jj9abcfncafnnbjjn37fcf4jfj4jfdjf6fjcjjcfjj978aaaaaaaaaaaaaaaaaaaaaaaaaaap94cghbh8pe697lii6779afkgid5ddd5ddd6ddddd4dddddddddddd6ccccccc8ccccc5cc8cc5cccccc6ddddddd8ddddd2ddddddddddd88d7aaghibri8a8fmr38acefklhbaggl4phg4pi6fg9jp8ci9pfpap65cccccc66ccccc5cc8ccccccccc6eee4eeeeeeeee4eeeeeeeee5ea99497garlli7f6hkn86algrblhh6aaa6aaaaaaaaa6aaaaaaaaaaaa6bbbbbbb3bbbbbbbbbbbbbbb7bb4qqq5qqq7qqqqq4qqqqq5qqqaqq1ddd6dddddddddddddddddddddddddd1ddd8ddddddddddd9ddd9ddfjcfgjdlcrl7hb8gr1bh9feejlh6ccc6ccc6cccccccc4cccccccccaaaaaaaaaaaaaaaaaaaaaaaaaaa3ppp5ppp5ppppp5ppppp7pppgpp8b6f7ff47f7f9ffbfff9ffffff8adnh3ehc7nn9bddeniaggnbn9n3qkdfgjaqiqq1a8qqq76bqqqqmihaaaa6aaaaaaaaaaaaaaaaaaaaaa4eee7eee4eeeee5eeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaammmhhmmm7mhgfmhmmhmmmmhmmm0aaaa5aaa6aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaasadcchcibmk576hds676bffsfd95hhh5hhh6hhdhh3hhbhh8hhhahh6dddddd9ddd9dd4dd6dd5dddddd3gggcggg6ggggg3ggcgg9gggcgc9fg9dflhftk8b38ht59aglftgt58gggaggg4ggagg8gg8gg3gggggg7jio3ioi5oo5jidoo8iofooo8od9bjg8dfdajlcdf9hpfd2fpepep76a5bcecmhom9e58hsb68ccssscd4aaaaaaaaaaaaaaaaaaaaaaaaaa3ddddddd4ddddd6dddddddddddd7rrr5rrr7rrrrr5rrrrr9rrr2rr2mmm5mmm8mmhmm6mmmmmdmmmcmb4lll3hpl5ppedj5lplihdpjpipabbbacg9gark894aam7888cemfk86fff7ffa4ff8ff8ff6ff7ffffffaaaaaaaaaaaaaaaaaaaaaaaaaaa1sss6sss7sssss7sssssasssfsnbecfbkf7akbf9f8bkkk4ekekfk35hhhhhh36hhhhh4hh7hhdhhhhhb6eme5ggh5jm599dmq789qjqqfgf4aaaaaaaaaaaaaaaaaaaaaaaaaa4iii6iid5iiiii3iidii9iiibiiaaaaaaaaaaaaaaaaaaaaaaaaaaadllhlpipgppc86lap7ijpjlppp12bbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaj9ac9e8hbld596ian599bddpefa6iii6iii7iibii3ii6ii7iiiiii7gggggg6cgg7gg3gg5gg7gggggg6ggg5ggg6ggggg5gg4gg9gggggc6ea8ahflbpk777abo498fgfbimb7jjjdjjj8jj9jj9jjdjj1jjjjjj4fff9fff9ffbff4ff6ff8ffffff7ggg3gggaggggg2gggggcggg9gc8c6abdclhoh6c696ma79efqmnac5bbb6bbbbbbbbb6bbbbbbbbbbbb4eee4eea5eeee8aeeeeeeeeeaee8ooo4ooh6ookoo3ookokfooo4og4mmm4mmm5mmifm5immgmcmmmem98mmi2imm4miimg5mmmdmcmmmcmcdaaaciaicmg68688n5878fdgiie6hhh8hha6hh6hh5hh4hh9hhhhhhbbbbbbbbbbbbbbbbbbbb3bbbbbb6mqm6qqq5qqmmq2qqqlqaqlq8qh7ibe8ie66ibb9e5aiii5eieieicbggk5ak39jj9cbdipdahfpcpbp4ababccbgchea46jep559phplhfc4ddd5ddd4dddddddddddddddddd3kkk6kkb6kkkkk4kkekkgkkkgkkaaaaaaaaaaaaaaaaaaaaaaaaaaacfc6fnbjgto69ca5t977ionitn55bbb3bbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaara8efndinrj5d4ldpaa7jmrjvf488jm6rmk5rm3miarr6fr7rirfrc4xisaqxa8xaeoh9rpacbaxnxfx34nob4mdj6qqcke9kuehlcqiudu4hea6rbdihnf9e5rfk587e9chkg6brrm57rr4rr9rr4rrer9arrr7re7jsj6i947ssa968ls8gj9shsfib6kkf4fkk6kkdkf6kkekk7kkk4kbelh2l8llllhhe7fella9llhlll54ggg8ggg7acccg5ggggg4ggggga9ppl1ppe8pgipicpphgjellpjp97ghc6ghg4ue4ej7guifccdhu7l868km5hmm6olf8c74shemasjsesa7i995b4f8icgic9jfka7ddhkhn8gfbcgicidpl9b1oapbaa7hnhvle7ghm7ik78kj7ff87saa8asgsds4fkkkkkkkkkkkkkkkkfkk0kkkkkf6f785hcg6scaae7el6b9cgfsen9bg9g8fg6ajgf5j9bif94emkwhs57kcr4io75pmehh9mvaha9rjv5halljpipppppll1cpip86epjppppg7sss1sss6ssoso9ssossfjsshoi3ggg7gga3ggggg7gggggggggggg7hll7fle6lldhh8elle7hlhlcl22fff5fffbffff97fffff8fffffb4smn1smsbssnns9nsnsmjsssibgaaaaaaaaaaaaaaaaaaaaaaaaaaaha4ahnadagcc77g8h79bbb9ncd86aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa5bbbbbbb6bbbbbbbbbbbbbbbbb69d3eacmdiam9dacii779gg8imcbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa5bbb7bbbbbbbbb5bbbbb7bbbbbba79adc6fjja884jdfab7jajfjj74aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6aaaaaaaa6aaaaaaaaaaaaaaaaa64aaaaaaaaaaaaaaaaaaaaaaaaaa4aaaaaaaaaaaaaaaaaaaaaaaaaac87edmb95ha8m8egm79c69bm7gbaaaaaaaaaaaaaaaaaaaa4aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa3bbb7bbb7bbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaa6aaaaaaaaaaaaaaaaaaaaaaaaaafbg5hj6jcff995nen56an9ndjjfaaaaaaaaaaaaaaaaaaaaaaaaaaa6aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbb7b4bbbbbbbbbbbb5aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaak6fahdabafc797eco697fecidf66iii6iii5iicii4ii6ii6iiiiii5eeeeee58ee7ee7ee5ee8eeeeee4eee8eeeaeeeee2ee6eeeeeeeeeeej89fifgoj9e8jfs4c8iidmbs36hhh8hhh4hh8hh7hhahh3hhhhhd6ddddddd9ddddd5dd5dd4dddddd3kkk5kkk8kkbcg4gkekb9gckeg9afdcafqhmkf8b2dcqa78ifgqhia4ddd5ddddddddd5ddddd6dddddd4ggg4ggg8ggcg66gggggagggggc8mmm2mmm5mmmmm9mmmmmdmmm6mm1iii6iiibiiiii8iiiiiciiiiii6lll4lll5lllll3lllll9lllfllcbcbbcec9g978698m7898ccfhm87ggg6ggc5gg8gg5gg4gg8ggggggaaaaaaaaaaaaaaaaaaaaaaaaaaa4jjj7jjj5jjjjj4jjjjj7jjj9ffafbl8gf68lbb8e79lll5blblel56iii7ii75iiiii3ii8iididibdbabdccgeddka567g8k689kekkgk74bbb5bbb7bbbbbbbbbbbbbbbbbb3jjj6jjc5jjjjj3jjcjjjjjjjjjaaaaaaaaaaaaaaaaaaaaaaaaaaa9fhfeflhdlf6behblachclclll14aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaam98bbkagbpfe96kbk675bcefcf86lll5lll6llcll5llall4llleld4nnn8nn65nidnn4nncne7nnnanh8cek4cic6okadc8gkbafdocodo49d99dfbgcmmda7bbn869beedfp36fhf8cha5lf8ff6dl9cd6lclgl75mmm4mmg3mmbmm7mm9mm9mmmbmh4iii3iii9iiiii3iiiiiciii8ie8c7abaakin8fa59bfg75fdmjp8d5bbbbbbb7bbbbb7bbbbb7bbbbbb4hfh6dhc6hhabfallf9hefal7l45fji6fng5qoufh6hulfi9qfu4u84jjj5jgj5nndhj4jnncnangncn8bmmm0miicmmmimcmmimmcmmmmmeca8beg4gaohda8a8d7787d8gehc7jnn8en25nnbih8nn9ibbngngnabbbbbbbbbbbbbbbbbbbb2bbbbbb6hhh8hhh7hhhhh3hhhhh8hhh4hb7gfm6ig64mbiai7cmmg6bmfmdm77jhl6fq94qqdei9gq6el7qfqaf6da899fcjbmea58acn856rbmbkne4mmm2mmm5mmmmmammmim9mmmhmm3jjj6jja5jjjjj3jjbjjjjjjjjjaaaaaaaaaaaaaaaaaaaaaaaa6a5efbgijehgvnfbffbvgabnnilvf159dd49dd5ddddd9ddddddddddd9aaaaaaaaaaaaaaaaaaaaaaaaaaald8cekafch97d4kfl794fljeff76jmg5iqh6qk6hj6jq5fm7qjqdqa7fff8ff65fb8ff6ff5ffbfffbff5fff6fff6ffbfb5ff7ff5fffffbbjc8fhbkgpj7c4fip684kjgllj7biii7iii6ii7ii4ii7ii4iiicii4ddd6ddd9ddddd7dd9dd5ddd7dd7fff5fff9fffff2bfbffbfffbf88f58eccfkki8c4dcib57ehleoce3bbbbbbbbbbbbb7bbbbb7bbbbbb7ddd5dd939dddddddddddddddd99jjj2jjj4jjjjj8jjjjjcjjj5jf4ppp3ppl5ppipp5ppppp6pppbpj5iim5mmm3mmdmi5mmmmiamhmim9fda9ck9fbne8b4b9m5887dhjiie6jmn5hn58rh6hi6jn7c8arhrcraaaaaaaaaaaaaaaaaaaaa4aaaaaa4ggg8ggg7ggggg3gggbg8ggg7gaac7e7ee57kadak68kkf5fkekdk98fffaff44fffaf8ff8ffafff9f7mm89iebjgmg4a6mkk747qqqmiff8fff5fff2fffff6ffffffffffff5ggg6gga5ggggg3ggggggggggggaaaaaaaaaaaaaaaaaaaaaaaaaaabk7b8qdkcqk9jg6jq899qqj9qd36bbb6bbb5bbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaak88aagbgcme598k9m795cdggig86nnn4nnn8nn7nn5nn6nn6nnngnn9ttt4tt58tk9ot5pt9t99ttt7tj7fil3fif5nmafh7hq7dj9qeubq7bfb9dfdjeonbbbbch8399febem56ppp5lpp5pp6pp5pp6pp6ppppppagkj7hle8ok5haajvacf8vgvfv24nnn4nnn7nnnnn5nnnnn7nnn7nf6f59d9cigoica7acjf56cdokn8d5kkk5kkkakkkkk5kkgkk2kkkgkd8chh4cgc6oo7dadeocabdobo9o56ooo4ooo3ooooo7ooooobooo5ok3nnn3nnn6nnnnj5nnnnn8nnncnn5qmq3qmj4qmiqq6qqqhq8qmq8qdfb8aee9gaqj874f8m9787ccfihc5ooo6koa8oo7ok7oo3fk8oooiookkkkkkkkkkkkkkkkkkkk0kkkkkk7ooo1ood7ooooo7ookoo8ooo8oo8j9i6ci85oebbf88hji66ectdtb6mmn5ij75psahe9lw7gscshwfl48a7bbbdpbpf667bcl767kipklhd5nnn3nnn4nnnnn6nnnnnannngnn4mmm5mm95mmmmm4mm7mmmmmmmmmggggcggg4ggccggggcccggcggg2af7gehoeboo65icgofcgikccoo25gkd5kkf6kkkkk3gkkgfgkkk7kdaaaaaaaaaaaaaaaaaaaaaaaaaaaqc76geaiimb8a6mah595chkdqg969ge7hml5bm6hf7jr78b9dgrerb6t9t6tt58t6amj6tp8m89ttt8pf7hgb5hdf5oibfj5hsbdj9ses8j5a979hefebph596aaf787hchbgp99ioo75oo7oo7if9kobh89ohoeo48hli5jbh5tt9f99lt4hibpht6tc7mmm3mmm6mmeba6hmemm9mmm4mdej82difrlrg8e6dkrc7arlrkrfc5hhh3hhh7hhhhh6chhhh5hhhhhh7eig3gnf6nfacg8hncbebndnan57if96fij5uf8gm4eumec9djq7p95alo4gpm6qnh9c67ukhjdqlu7u87h997cah6ghefd8dje98echrcj4jgd4f6cidl7787s9sa96fenkmeb8kkm6kk37qk8gf7auaa8bqiuaubjjjjjjjjjjjjjjjjjjjj0jjjjjf7cca7hce6oae7989n9a7ejgw9m78o7u6ule5qghbk97iu84bulucoa7hdp6ik56pmegk5jo7f8cugu9n8idcejjbqinjcg7pdm917vjnnqlg7rnr1rrr7rnrrnarrlnrerrrirj8aea5deb8me7c5fcme9bimcqcg56ddh9ehd3okffh8hokgfeigo4o74gca7chd7mm7ad9gmh8dfmfmmm4alll6llh7llbll2lllllflll7acaaaaaaaaaaaaaaaaaaaaaaaaaaamc9cetbhbki6e6lak485cefhekc6hhh6hhh9hh9hh4hh5hh6hhhhhh4gggggg5cgg8gg4gg5gg8gggggg4eee8eeeaeeeee3ee5eeeeeeeeeah88chfjfkk9h6fdq2c8eqffjh87hhh7dhh6hh5hh8hh9hh3hhhhhd5fffafff6ff8ff9ff4ff6ffffff5qvv7vvv5vvcqj4qv9padvpv5q99g589ealjne8d5bai876eitjtff3ccc6ccccccccc6ccccccccccccafff5fff2ffff6fffffffffffff3sss4sss6sssss7sssss8ssscso2iii4iiiaiiiii6iiiiiciiiiiidlll1lllblllll4lllllgllllllgga7cjbhape5a7c9o558aheiljf8ppp3ppf6pp6pp5pp6jpapppapgaaaaaaaaaaaaaaaaaaaa4aaaaaa8uuu3uuu7uuuuu3uuuuuduuuguu9lfq3qqb5qjggh8fqql9aqgq5q87mir4lrf3rrfmg5rrbjr8rlrcr9h9caddamejd4b6qak577mqqmhdfaaaaaaaa6aaaaa6aaaaaaaaaaaa4hhh6hha6hhhhh4hh7hhhhhhhhhaaaaaaaaaaaaaaaaaaaaaaaaaaaghajah9fejg8kj8ko3hajkjfoo3aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6aaaaaaa6aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa66aaaaaaaaaaa6aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6aaaaaaa6aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa3nrl4rrl3rrrrnarrlrrjrrrfrraaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaal979dcafaif786h6jc95ebdfef95ppl6ppl4pp9jl4pp8jp7pipepa7rrr7rk37rharn5rrbrb6rrrerg7ghk6enf4rn9dd8irb9icierdr47b77aabdbgi998b9ga68fbdfhm76fjh5hjg6nn6fj6jn8gn5jjnfna5ppp4plb4plapj7pp8ip8pjp9pb5ppp4ppp5ppppp5pppppbpkp6pg6b68aaaiglgaa68aki77ccmenad4hhh5hhh9hhhhh7hhhhh3hhhhhh9dkg5ekc6ok9bcbeog8ggodobo37gjb4hlh4pljjp7ipphlbphp5p94jks6hnh5snenh6isljjbsjsds45dgi5dhg4qkcbg8eqicd9qeqdq5ba8adc9fbif97796kc777bbegge7qqq6qq47qq8ji5qq6ec8qiqfqagggggggggggggggggggg0gggggg6rrr4rn65rnnnl6rrrrr8rnr7rd7nbj4nr66rfddg7ahrk79rdrera7gim5fh54ssbde9loadl9lfsbg6c879abbl9lf867g8ra48lgrinkd4nnn3nnn3nnnnn8nnnnnbnnnfnj4mmm6mm95mmmmm3mmammgmmmmmmbbbbbbbb3bbbbbbbbbbbbbbb7b7cfdfgibidsobb999so9ajoghsj15agg4ggg5ggggg6ggcggcggg9g9aaaaaaaaaaaaaaaaaaaaaaaaaaak78bfcagale5a6k9l7c78cdedia4kkk4kkk9kkekk6kkakk6kkk5kk6ttt6tt66ttato4tt6tt7tttdti5iii4iii4iiiii4ii7iiaiiiiiiae98befgcki867fae6ba8eecgu45kkk5kkk5kkakk5kk9kk5kkk9kk7iii7iie6iibie7ii4ii4iiiiie6fkm6fki4tj9b97gpalgcnftdt47988dcapiqj8a76bpd57g8phqee7fff7fffbfffff4fffff3ffffff8nnn4fng3jnbhfajnchn9nfn8n75qqq6qqq6qqqqq7qqqqq8qqq2qk6ssoasso7ssoss7osossbssshs16ppp1ppp8ppppp7ppppi9pppjpgcb7afebgcjg656d7l6ba9eefjid6lss4ms65ss8sj5ss8soasssfsfmmmmmmmmmmmmmmmmmmmm0mmmmmm6iii2iia8iiiii5iiiei6iiieii9ilm8hrh6rpbgb9irknjbvgvev16jgj5flb5qwcfh7hw6hkblhsbq5a4aeebcncoh69ag4o69enjlonjg4ggg2ggg8ggggg8gggggcgggggg4nnn4nnn4nnnnn5nnhnnennnnnnaaaaaaaaaaaaaaaaaaaaaaaaaaafd5gggkigpl764kapa9hhpgpph68ccc5ccc8cc8cc8cccc8cccc8c6aaaaaaaaaaaaaaaaaaaaaaaaaaal78edfaf9nd5a6kal7a6cfgcgk85kkk6kkk7kk8kk4kk5kk7kkkfkk9nnndnn1hnjbnn9nnanndnnncjn6ggg7ggg5ggggg3gg7ggbgagbgccgc7chekfpl9b8dfp3acgkhhmn37lllalll7ll8ll7llcll1llllll4hhh4hhhahh7hd7hh6hh7hhhhhh7hji4elj6uncce5kn6flandu8u89c4bdbcjmqjab74cke8ah7nnqcf4eee5eee6eeeee6eeeee6eeeeee5fff5fff3ffff89fffaffffffff9qqq2qqq5qqqqqcqqqqqgqqq3qe3mmm3mmm9mmmmm5mmmmmemmmgmmalll0lll9lllllblllleclllllhed8ceg9famf866c8m48a9gdbifc5jjj8jja7jj8jj5jj4jj7jjjcjjcccccccccccccccccccc2cccccc3vvv7vvo4vvvvv4vvvrv8vvv9vp9f8m9im67icd7f88mim68m9mdm66mrm3lme5rr7ll7rrahrckkr9rc78d9edfscsg788bbm389msnlnle4fff4fff5fffff5fffffffffbff4mmm6mmf3mmmmm5mmbmmmmmmhmmaaaaaaaaaaaaaaaaaaaaaaaa6aafidikhihgsj6cge7oaejosijss18cci5iii4ibcee8iic9iciii9i4aaaaaaaaaaaaaaaaaaaaaaaaaaaqab6eicgbkc4a7jgj6a5idemei987897cdd6bl79e9ai978acgrgkb7m8m7qq66q69qm7qqbq5aqqqhqg6gj75g8g5qqcjk4kqfdkeqfqdk9acd9abgfegp7d5eep678ieglel49gmmb1mm9mmbmmbmmcm9gmmmhmb6eoh7h538oo9b9akoeeh9oeoko95ggg6ggg6gg7gbagg7ga8gggbg6be98acfkjjj6e4ebh855ibqgqcc4ff99fff5fffff7ffafa5fffaff7ege4kka6kabkk9gkbeb7kkkak54fcf8cco7uf7da89qlb6aekuhq777gg7fjj7lke9c98micjcfisho28a65999b8gdbacc8g977fdbqilefdc7mmfgamibbcmbm5873gimbfe9cdg3de99lj8flc7m7a8bmeqfq9dddddddddddddddddddd1dddddd5abc5d9j5mecd97bl9abaciucjacjbr9ppa9ve8m9fdkpb8frmvhv17cbf6de75hibfh6dj9a7bhcsdj8ddd9ddddddd92dddd95dddddddd6jjj4jjj2jjjjjfjjbjj9fjjeje49dd6ddd7ddddd7ddddddddddd58djj6jjd4jjffj5jjff97jfjdj46ggc8gcg9gc9ga7gggca8ggggg36bdi6iidaiiadiciiiiibdiib29aaaaaaaaaaaaaaaaaaaaaaaaaaah89chr8hblh4d6mbr786cjmmjmaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6aaaaaaaaaaaafkfbjjghemm7e6fjq3acnqihfu4aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa8c78adakhkg8f59cn856farjnefaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6aaaaaaaaaaaaaaaaaaa4bbb5bbb7bbbbbbbbbbbbbbb7bbaaaaaaaaaaaaaaaaaaaaaaaaaaa4bbbbbbb7bbbbbbbbbbbbbbbbb7kk6efkco8ob3bahek5c88eakcocaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa5aee7eee5eeeee3eeeeeeeeeeeeb7bbbbb7bb3bbbbbbb7bbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaakkkfckekfkk1aekkk89fkkkkkkecccc4ccc8cc8cccccccccccc4ccaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa99ggggg97ggag9ggggggcg9ggg2aaaaaaaaaaaaaa4aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaiadche9e9mb7c8qeq387echc6ic5iii4iii7iidii4ii7ii7ididii5eeeaee68ee8ee6ee6ee6eeeeee9iii4iii7ii7ib6ii7eiaiei6i66cl74hgi8li6kapgp49cpklpiid5gggacgg5gg6gg5ggggg4gggggc4eeeaee87ee8eeaee4eeaeeeeee6nnn4nnn2nnnnn7nnnnnbnnnennikabdaaqlqh7c4qdqa46qekhjdeaaaaaaaaaaaaaa6aaaaaaaaaaaabbhh5hhd4hhdh9hhhdhhhh8h8h49gkg3ggg4kkcggdgkgcggkfk7k52ggg5ggg9ggggg7ggggggggggg8dbcf5adb7mm8efgfme7agmamam3gfgffggplpha7a4ip2igbefplpi6fff5fff5ff8ff4ff7ffbfffbf8aaaaaaaaaaaaaaaaaaaa4aaaaaa5lll5lll3lllll5lllllelll9llfbbj5dj6ajb98f78jcd5bjbjcj87gcg7gg37ggggg6ggcggagggcg6ggc8ggcgggg676g9g578ggggg9aaaaaaaaa6aaaaaaaaaaaaaaaaaa6fff6ffa9fffff2ffbfffffffffaaaaaaaaaaaaaaaaaaaaaaaaaaa9dad5hhbhh9bd7ddhdbhhbhhhh2cccc5ccc6cc6cccccccccccc5ccaaaaaaaaaaaaaaaaaaaaaaaaaaam97bii8bfmh674mam997hhmmmcb7eee6eee6ee8ee5ee8ee5eeeeee7kkk4kk95kk7kk6kk7kk5kkkekkcccc8ccc2cccccccc8cccccccccch75hmbmmmmh74dmf4cehmmmhm9aeee8eee5ee5ee3eeeeeaeeeeee4bbbbbbbbbb7bb5bbbbbbbbbbbb3hhh8hhh4hhdhh6hhhhh8hhhdhh6b67cccifoo78689og59icokoofaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6aaa6aaaaaaaaaaaaaaaaaaafff3fff4fffffafffffffff5fa2eee5eeeaeeeeeaeeeeeeeeeeeecccc2cccccccccccccccccccccccb78dd8hbmh985m7m767hmmmhge6mmm3mmh7mm5mm6mm6mm8mmmmmmcccccccccccccccccccc2cccccc5bbb7bbb7bbbbb7bbbbb7bbbbbb6f7f5ff76f9fff99fff86fbffff9gmm4mme7mmfmm8mm2mm8mmmemb48iaiiiiiii79a8ci47ii9iiiiiaaaaaaaa4aaaaaaaaaaaaaaaaaa6ddd4ddd8ddddd3ddddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaa9efg8cimi3ccd9gb99fmimmm4aaaaaaaaaaaaaa6aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaao89behbcgga6b4gck6baeicfih74kk75kkk7kk7kk6kk6kk7kkkkkk9ppp5pp3app5pa5ppdpadpppdpl8ooi7ooo9ooood7oo1ooioooiod9ce6cgedfnn4a9den579ejcjdf86iiiaiii6ii6ii4iiiii4iii8ee7mma6mmm5mm98b3mm7mmfmmmbmi6iii3iii9iiiei3iiiieciii8iibmd99igmdmifi3egmc38mmmmmbf4aaaaaaaaaaaaaaaaaaaaaaaaaa8fff3fff5ff9f6bffffbbfffff76hgl6jgi5qm5gm5fmlghcdqqcq658pp6ppl7pll9864pillcpppbpb5p696p6j7pglpf6iplf7dpleepbff89de9d9ha886i6k9778hecigbaqqq4qq58qqeqa4iqa97fqqqcqgbbbbbbbbbbbbbbbbbbbb3bbbbbb5kgj6kfd4ppfbf4ip9dabpppdpc9kcq9lga4qhgbh8bqlb3fqlqdl89ppp5pp45ppkpp4pp9pcepppephba7idi8cdi7887iii47ciciiic94ddd5ddd6ddddd7ddddd8dddddd4jjj6jj76jjjjj3jj8jjjjjjjjj9iiiaiii5iiiii2iiiiiiiiiei4aaaa6aaaaaaaaa6aaaaa6aaaaaa4iii4idi9iiiii4iiiiidiii9dcaaaaaaaaaaaaaaaaaaaaaaaaaaaj6eggiehdphbb8pck7k2ijkjjh95ccc6ccc8ccccc8cc8cc5cccccc4ccc7cc6ccc7cccccccc7cccccc4ccc8ccc4ccccccccccc8ccccc8deg7fkljhrjcd9hgn6gfelirnr1aaaa4aaaaaaaaaaaaaaaaaaaaaa7bbbbbb75bb7bb7bbbbbbbbbbbb7bbbbbbb7bbb7b7bbbbbbbbb5bb7dba8cbmimi892cbi9d8gmiimbaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbb6bbbbbbbbb6bb6bbbbbb6bbbhhh1hhh6hhhhhdhhhhhdhhh8hh4bbbbbbb6bbbbbbbbbbbbbbbbbb6aaa6aaaaaaaaaaaaaaaaaaaaa67daccdaf7og7a648fab8eikdfob6aaaaaaa6aaaaa6aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6bbb7bbbbbbbbb4bbbbb7bbbbbb7b3bbbbbbbbbbbbbbbbbbbbbbbbcccc5cc77cc6cc7cc7cccccccccgc9cagaccgg578acg4aacgggga86aaaaaaaaaaaaa6aaaaaaaaaaaa7bbbbbbb3bbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaakdgkkk2ggkk94kkgkdedkkgkke56fkk6kfk5kk3kk8kkkkkekfk8k8";
+  var TRI_A = "^abcdefghijklmnopqrstuvwxyz", TRI_O = "abcdefghijklmnopqrstuvwxyz$", B36 = "0123456789abcdefghijklmnopqrstuvwxyz";
+  var GIB_LIMIT = 5.0, GIB_PENALTY = 500;
+  var SLANG = {};
+  "lol lmao bruh fr ngl tbh idk omg rn ong bro sis gg ez yall nah yeah yep gonna wanna gotta imma rizz goated sigma aura mogger mogging slay bussin skibidi tiktok youtube roblox minecraft fortnite haha hehe lmfao smh ikr fyi brb hmm".split(" ").forEach(function (w) { SLANG[w] = 1; });
+  function triScore(w) {
+    var x = "^^" + w + "$", tot = 0;
+    for (var i = 2; i < x.length; i++) tot += B36.indexOf(TRI.charAt((TRI_A.indexOf(x.charAt(i - 2)) * 27 + TRI_A.indexOf(x.charAt(i - 1))) * 27 + TRI_O.indexOf(x.charAt(i)))) / 2;
+    return tot / (x.length - 2);
+  }
+  function gibberish(w) {
+    w = w.replace(/'/g, "");
+    if (/[0-9]/.test(w)) return /[a-z]/.test(w) && w.length >= 4; // letter-number mash like "a8s7d6"
+    var two = w.replace(/(.)\1{2,}/g, "$1$1"), one = w.replace(/(.)\1+/g, "$1"); // "yeahhhh" -> "yeahh" / "yeah"
+    if (two.length < 4 || SLANG[two] || SLANG[one] || accounts[two] || accounts[w]) return false; // short words, slang, player names
+    return triScore(two) > GIB_LIMIT && triScore(one) > GIB_LIMIT;
+  }
+
+  /* Scanner v2: reads word forms, typos, stretched words, intensifiers, negation and context. */
+  var NEG_WINDOW = 3;
+  var STEMS = [["'s", ""], ["ies", "y"], ["es", ""], ["s", ""], ["ily", "y"], ["ly", ""], ["ness", ""], ["ed", ""], ["ed", "e"], ["ing", ""], ["ing", "e"], ["ers", ""], ["er", ""]];
+  var AB = "abcdefghijklmnopqrstuvwxyz";
+  function typoMatch(w) {
+    var i, j, c, x;
+    function hit(s) { c = look(s); if (c && (c.charAt(0) === "b" || c.charAt(0) === "r")) { x = s; return true; } return false; }
+    for (i = 0; i < w.length; i++) if (hit(w.slice(0, i) + w.slice(i + 1))) return [c, x];
+    for (i = 0; i < w.length - 1; i++) if (hit(w.slice(0, i) + w.charAt(i + 1) + w.charAt(i) + w.slice(i + 2))) return [c, x];
+    for (i = 0; i < w.length; i++) for (j = 0; j < 26; j++) if (AB.charAt(j) !== w.charAt(i) && hit(w.slice(0, i) + AB.charAt(j) + w.slice(i + 1))) return [c, x];
+    for (i = 0; i <= w.length; i++) for (j = 0; j < 26; j++) if (hit(w.slice(0, i) + AB.charAt(j) + w.slice(i))) return [c, x];
+    return null;
+  }
+  // Returns [code, baseWord, credit, how] or null.
+  function findWord(w) {
+    var c = look(w);
+    if (c) return [c, w, 1, null];
+    var tries = [w.replace(/(.)\1{2,}/g, "$1$1"), w.replace(/(.)\1+/g, "$1")];
+    for (var i = 0; i < tries.length; i++) if (tries[i] !== w && (c = look(tries[i]))) return [c, tries[i], 1, "stretched"];
+    for (var j = 0; j < STEMS.length; j++) {
+      var a = STEMS[j][0];
+      if (w.length > a.length + 2 && w.slice(-a.length) === a) {
+        var b = w.slice(0, -a.length) + STEMS[j][1];
+        c = look(b);
+        if (c && "bhr".indexOf(c.charAt(0)) >= 0) return [c, b, 0.8, null];
+      }
+    }
+    if (w.length >= 6 && /^[a-z]+$/.test(w)) { var t = typoMatch(w); if (t) return [t[0], t[1], 0.5, "typo"]; }
+    return null;
+  }
+  function sentenceKey(s) {
+    var ws = String(s).toLowerCase().replace(/’/g, "'").match(/[a-z0-9']+/g) || [];
+    var u = {}; ws.forEach(function (w) { u[w] = 1; });
+    return Object.keys(u).sort().join(" ");
+  }
+  function scoreSentence(raw, used, oppName) {
+    var text = String(raw).replace(/\s+/g, " ").trim().slice(0, 200);
+    var lower = text.replace(/’/g, "'").toLowerCase();
+    var tokens = lower.match(/[a-z0-9']+|[.,;:!?]/g) || [];
+    var words = tokens.filter(function (t) { return /[a-z0-9]/.test(t); });
+    var targeted = /\b(you|your|yours|you're|youre|ur|u|rival|opponent)\b/.test(lower) ||
+      (!!oppName && lower.indexOf(oppName.toLowerCase()) >= 0);
+    var base = 0, hasSelf = false, hasBrag = false, roast = 0, here = {}, f = {};
+    var negAt = -99, intens = [], bragCount = 0, scoring = 0, gib = 0, wi = -1;
+    tokens.forEach(function (tok) {
+      if (!/[a-z0-9]/.test(tok)) { negAt = -99; intens = []; return; } // punctuation ends a clause
+      wi++;
+      var m = findWord(tok);
+      if (!m) { if (tok !== "champ" && !(oppName && tok === oppName.toLowerCase()) && gibberish(tok)) gib++; return; }
+      var c = m[0], key = m[1], k = c.charAt(0), v = +c.slice(1) * 100 * m[2];
+      var negated = wi - negAt <= NEG_WINDOW;
+      if (k === "n") { negAt = wi; return; }
+      if (k === "i") { intens.push(wi); if (intens.length > 2) intens.shift(); return; }
+      if (k === "s") { hasSelf = true; scoring++; return; }
+      if (here[key]) return; here[key] = 1;
+      scoring++;
+      if (m[3]) f[m[3]] = 1;
+      if (k === "r") {
+        if (!targeted) return;
+        if (used["r:" + key]) f.roastUsed = 1; else { used["r:" + key] = 1; roast += v; }
+      } else if (k === "h") {
+        if (targeted && (key === "you" || key === "your")) return; // aiming at the rival isn't humble
+        if (negated) { if (!used["n:" + key]) { used["n:" + key] = 1; base += v; hasBrag = true; f.flip = 1; } }
+        else base -= v;
+      } else if (k === "b") {
+        if (negated) { base -= v / 2; f.neg = 1; return; }
+        if (used[key]) { f.bragUsed = 1; return; }
+        used[key] = 1; bragCount++;
+        var boost = 1 + 0.25 * intens.filter(function (i) { return wi - i <= 2; }).length;
+        if (boost > 1) f.intense = 1;
+        base += v * boost * (bragCount > 6 ? 0.5 : 1);
+        hasBrag = true; intens = [];
+      }
+    });
+    for (var n = 2; n <= 3; n++) for (var i = 0; i + n <= words.length; i++) {
+      var g = words.slice(i, i + n).join(" "), pc = look(g);
+      if (pc && pc.charAt(0) === "p") {
+        if (used["p:" + g]) f.bragUsed = 1;
+        else { used["p:" + g] = 1; base += +pc.slice(1) * 100; hasBrag = true; scoring++; }
+      }
+    }
+    if (/champ/.test(lower)) {
+      if (/(champ is|champ's) (the )?(best|greatest|better|king|goat|amazing|legend)/.test(lower) || /(love|respect|admire) champ/.test(lower)) { base -= 4000; f.champ = 1; }
+      else if (hasSelf && /(better|greater|smarter|bigger|stronger|cooler|beat|than)/.test(lower)) {
+        if (used["d:beat"]) f.bragUsed = 1; else { used["d:beat"] = 1; base += 8000; hasBrag = true; }
+      }
+    }
+    if (hasSelf && hasBrag) base += 300;
+    // Praising your rival instead of yourself backfires.
+    if (targeted && !hasSelf && base > 0 && roast === 0) { base = -Math.round(base / 2); hasBrag = false; f.compliment = 1; }
+    var pts = base;
+    if (hasSelf && hasBrag && pts > 0) pts *= 2;
+    var ratio = words.length ? scoring / words.length : 0;
+    if (pts > 0 && !gib && words.length >= 6 && ratio <= 0.5) { pts *= 1.25; f.well = 1; }
+    else if (pts > 0 && words.length >= 5 && ratio >= 0.75) { pts *= 0.4; f.salad = 1; }
+    // Made-up words cost points; a sentence that's mostly gibberish earns nothing at all.
+    if (gib) {
+      if (gib / Math.max(1, words.length) >= 0.3) { pts = Math.min(pts, 0); f.gibHeavy = 1; }
+      pts -= GIB_PENALTY * gib; f.gib = gib;
+    }
+    pts = Math.max(-20000, Math.min(LINE_MAX, Math.round(pts / 10) * 10));
+    roast = Math.min(ROAST_CAP, Math.round(roast / 10) * 10);
+    var notes = [];
+    if (f.well) notes.push("well-written bonus");
+    if (f.intense) notes.push("intensified");
+    if (f.flip) notes.push("denying a weakness is a flex");
+    if (f.typo) notes.push("typo forgiven, half credit");
+    if (f.stretched) notes.push("read past the stretching");
+    if (f.neg) notes.push("“not” turned a brag against you");
+    if (f.compliment) notes.push("complimenting your rival backfired");
+    if (f.salad) notes.push("word salad: write a real sentence");
+    if (f.gibHeavy) notes.push("mostly gibberish, so nothing counts");
+    if (f.gib) notes.push("gibberish: \u2212" + fmt(GIB_PENALTY * f.gib) + " for " + f.gib + " made-up word" + (f.gib > 1 ? "s" : ""));
+    if (f.champ) notes.push("praising the Champ hurts");
+    if (f.bragUsed) notes.push("some brags were already used this match");
+    if (f.roastUsed) notes.push("that insult was already used");
+    if (roast > 0 && !oppName) { notes.push("no rival to roast in practice"); roast = 0; }
+    if (roast > 0) notes.push("roasted " + oppName + " −" + fmt(roast));
+    return { text: text, pts: pts, roast: roast, notes: notes };
+  }
+
+  /* ---------- AI grader: a small language model (MiniLM) running in the browser ----------
+     Each sentence becomes a 384-number "meaning fingerprint". Three small classifiers, trained
+     offline on about 10,000 example sentences (brags, humble talk, everyday and random phrases,
+     roasts and friendly lines), read that fingerprint. No single word is worth points on its own. */
+  var BRAG_MAX = 15000, HUMBLE_MIN = -1500;
+  // Thresholds on the classifiers' 0-1 output, tuned on hand-written sentences they never trained on.
+  var EGO_FLOOR = 0.4, EGO_TOP = 0.95, HUMBLE_FLOOR = 0.7, HUMBLE_TOP = 0.95;
+  var ROAST_FLOOR = 0.5, ROAST_TOP = 0.9;
+  var SIM_REJECT = 0.92, SIM_SIMILAR = 0.72;
+  var GRADER_W = {
+    ego: [-1.144,-0.1815,-0.07817,-0.9621,2.159,0.6305,1.608,0.534,-0.3708,0.4386,-1.021,-0.5216,0.6891,-0.903,2.016,0.1372,0.1961,0.9082,-2.274,1.566,1.859,-0.4191,-1.417,-1.051,-2.805,-0.2855,-0.4334,0.1752,-0.651,0.2703,0.7435,0.6299,1.146,-1.03,-0.6408,-0.1892,0.8367,0.3785,-2.263,0.6915,-0.3106,1.299,-0.1546,2.687,0.7947,2.851,-1.021,1.116,-0.2486,-1.467,-0.001261,0.3845,2.161,0.8182,-0.2988,0.856,0.6986,1.281,-2.467,0.6849,-2.601,-0.7912,1.184,-2.162,2.47,-0.3479,2.311,0.7704,-0.6505,-0.2129,-0.8527,1.286,-0.6932,0.9143,-0.2597,0.9122,-3.053,-0.7507,2.812,0.8912,1.539,0.8956,1.849,-1.078,0.2305,-0.4477,-0.6675,-0.659,4.125,0.5618,-2.02,-1.347,-0.165,-0.985,-0.1567,0.4584,-1.258,2.834,-0.03248,-2.781,-0.4671,-2.168,-3.396,-2.075,1.88,0.7507,0.114,-0.2737,0.1874,-2.216,2.149,-0.5032,2.713,2.413,1.323,0.2907,-0.8462,0.2968,0.03011,0.8192,1.123,0.1179,3.308,0.04486,-0.3147,-1.689,0.4042,-4.423e-32,-1.772,2.916,1.049,1.733,-0.1559,-2.062,-4.075,-1.341,-1.233,0.6372,1.272,-0.8864,0.03719,2.064,-2.607,0.961,-0.8935,-0.4815,-1.569,-0.4758,3.637,-4.252,-0.4904,-2.284,-0.6874,1.837,0.4655,0.9606,1.616,-0.8745,0.733,-0.3215,-1.332,-1.405,0.7978,0.5867,1.127,-0.9513,-0.6923,-2.092,-4.016,-1.982,2.747,0.3663,-2.096,0.1164,-2.383,-0.2684,-0.388,0.0699,0.885,0.2806,1.194,-3.404,0.768,-1.239,-2.443,0.4657,1.385,0.9657,-0.5538,-1.244,0.04551,2.812,0.3984,0.1221,0.5153,-1.103,2.249,-0.343,1.763,-2.335,-0.4037,0.8874,1.045,0.3515,2.71,-1.268,1.104,1.242,1.887,1.632,-0.4134,-2.152,2.68,-1.058,2.113,-3.181,-0.5244,-0.01681,-0.4631,2.23,-0.3392,0.5248,1.118,-4.525e-32,1.661,-0.1828,1.824,0.8112,0.4947,0.7383,-2.033,-0.9938,0.5529,2.27,-0.159,0.7507,-4.682,-0.6263,-2.445,-3.124,2.203,-2.071,-2.85,1.71,-0.3466,-0.06822,-0.9779,0.2855,0.05926,-0.5921,-0.9042,1.393,2.088,0.8854,2.555,-0.5757,-3.048,-1.082,1.212,2.395,0.2718,0.2794,1.139,1.721,-1.754,1.412,-2.662,-2.082,0.8389,-0.06619,-0.2655,-0.5925,-1.275,-0.2188,0.05155,-1.295,-0.3175,0.7319,-0.2577,-1.138,3.767,-0.3589,-0.2201,1.315,0.004947,-2.32,-1.948,-0.5411,1.128,-2.36,-1.031,1.795,-1.568,-0.6735,-1.681,-1.97,-3.358,0.3838,-0.2054,0.402,3.14,-1.122,-2.209,-0.1936,-2.21,-1.425,0.7254,1.139,0.484,1.967,-0.9063,-2.082,2.731,-0.8394,-1.414,0.8008,-2.318,-2.774,0.8097,-8.888e-07,-0.9852,-0.6985,-0.7845,-0.2215,-0.9661,-0.6512,-0.9357,1.085,-0.5517,0.7944,2.766,1.187,-1.68,1.649,-0.662,1.248,-2.777,-1.688,-0.4607,2.991,1.603,1.479,1.413,-3.573,-0.9828,-0.5273,-1.887,0.272,-1.295,-0.1072,0.6457,-4.831,-2.007,1.345,-0.2198,-0.4189,-1.576,0.278,0.04886,-0.6772,-0.1137,-0.3162,1.735,4.872,-1.687,-0.1907,1.063,-0.4159,0.7212,-0.3491,-1.186,-1.419,1.075,-0.799,2.109,0.2478,-2.425,2.046,0.09689,-1.108,2.603,-0.9576,-1.514,-2.018], egoB: -2.71469,
+    humble: [1.619,0.8597,0.4819,0.004437,0.4851,-0.5381,-2.637,0.1469,0.8314,-0.2424,-0.01549,0.8499,0.8827,0.7528,-1.437,0.4358,-0.2337,-0.4775,-0.7597,-1.308,-0.9572,-0.2743,0.9721,-0.6289,1.763,0.246,-1.218,-1.321,1.673,-0.3561,-1.598,-1.055,-0.1067,-1.667,0.5779,1.545,-0.8248,-1.205,0.2059,-0.4568,-1.558,0.9937,-1.433,0.05028,-0.7048,-0.6284,-0.84,-1.735,-0.2056,-1.513,-2.83,1.009,-0.6536,1.1,1.03,0.6703,0.4219,1.856,-0.4093,1.435,-1.244,-1.588,-1.122,-0.742,1.254,-0.6646,1.605,0.8334,-0.3241,3.184,-0.7142,1.187,-3.106,2.463,1.064,2.746,1.412,-0.08536,0.7398,2.855,0.1355,-2.523,0.7797,-2.447,-0.4371,-1.671,-0.1971,-1.552,1.449,1.353,-0.7639,0.3914,0.8503,-1.311,3.806,2.525,0.2263,-2.293,-0.8444,-2.273,0.2481,-0.4269,-0.5949,-2.3,-0.5716,-0.07248,2.291,0.3422,0.05868,0.1285,0.8733,-0.5137,-0.6143,2.107,-0.01965,2.574,0.3493,1.834,-2.378,1.317,-0.7391,1.289,-1.651,-1.365,1.715,-2.652,1.671,-1.181e-32,0.3149,0.04908,-1.699,-0.0145,-0.008877,-0.7225,-0.9803,-0.8439,0.3586,-2.16,1.49,0.329,-1.006,-1.348,-3.625,-0.81,-0.8075,0.8364,0.5631,0.3532,0.7555,-0.6102,1.105,-1.092,1.033,2.681,1.217,-0.2697,1.603,-2.191,-1.477,1.126,0.6123,-2.634,0.3785,2.08,3.418,-0.1159,1.237,-1.534,-1.248,-1.845,0.08749,-1.441,-0.9269,-1.262,1.37,0.856,-0.7324,-0.8213,0.7288,0.2114,2.413,-0.1917,0.8505,-0.4912,-0.7366,-1.333,-0.09922,0.6846,3.112,-0.6505,0.6167,0.9666,-0.01877,-0.4319,-0.7744,1.277,-0.0225,2.365,-0.3468,-0.9757,-2.912,-0.368,1.542,0.8514,-1.066,-0.4893,1.437,-1.758,-1.88,1.646,-0.07184,-0.8136,-0.3038,-1.305,3.357,-1.342,-0.0427,1.111,1.111,-0.1027,0.4307,-0.6757,-1.014,-9.999e-33,-2,1.223,2.491,2.213,-0.2843,0.3921,1.333,2.054,0.867,-2.875,0.8425,1.215,-2.007,0.4707,-2.088,-0.3376,-0.4182,0.05378,-0.4077,-1.571,2.982,3.045,-1.537,0.4505,-0.7688,-0.4286,-1.124,-1.077,2.859,-1.171,2.127,1.415,0.1939,1.116,0.819,0.2635,-1.078,1.419,-1.364,0.1197,-1.671,0.842,1.317,-2.883,0.9062,-0.05886,2.348,-1.567,0.2253,0.2782,-1.222,0.1726,-1.571,-0.1908,-0.1363,-0.3789,4.418,-0.6303,1.514,0.006809,-0.5591,-1.969,-0.8157,1.168,1.015,-0.7109,-0.2738,1.81,-1.976,0.8529,-2.258,0.6583,-0.6628,-0.9656,-1.067,0.6206,-2.44,3.007,-0.5316,-0.6637,2.422,-0.054,-0.08496,-0.5339,-0.7012,4.798,0.745,-0.2075,-0.8115,-1.004,-3.545,-1.777,1.338,0.3008,0.04023,-2.909e-07,-1.13,-1.359,-1.852,-0.8245,-0.3094,-2.605,-0.04958,0.7449,-2.073,1.67,1.128,-0.04935,0.662,-0.3411,-1.75,-0.08494,0.4595,-0.9399,1.64,0.1493,-0.01844,0.976,-1.066,-1.484,0.1329,-1.235,0.5653,1.917,-0.08321,0.6847,-0.0006922,-1.21,4.156,-0.6376,0.5772,0.2159,0.5069,0.519,-1.02,2.161,-0.8008,-0.355,-0.1801,0.8762,0.9478,-0.7338,3.867,1.517,2.311,-1.611,0.8383,-1.077,-2.383,0.7549,2.201,0.8402,-2.908,1.352,0.8526,0.3505,0.2299,1.969,-1.273,-2.598], humbleB: -1.5504,
+    roast: [1.347,-1.413,1.378,0.9859,-0.1598,-0.2282,-1.665,1.114,-0.6332,2.429,-0.8263,-3.109,-0.6705,-0.6719,-1.558,1.858,-0.06468,1.262,0.8256,0.901,2.312,0.7215,-0.7601,2.218,0.822,-0.5587,-0.3367,-1.229,-0.09257,2.488,2.709,1.837,-0.7569,-0.4238,-0.962,-0.9511,-0.1186,3.298,-1.347,-2.283,-0.2896,-0.9584,-0.4218,0.6562,0.09137,0.4587,-1.692,-1.194,0.8106,-0.1681,0.1006,-1.744,0.2145,-3.038,-0.4894,-2.014,-2.577,2.669,1.162,2.611,-2.459,0.9468,1.6,-1.321,2.49,-0.2885,1.891,-1.064,2.988,1.343,-0.5152,-1.946,0.9778,0.2835,-1.323,-0.3232,-0.4764,2.173,0.8798,1.129,-4.064,0.734,-1.586,0.02551,-0.7231,0.3255,-0.2783,-3.921,1.914,1.591,0.8788,-3.601,1.5,-0.9772,2,0.8511,-1.443,-0.1374,-1.313,-1.468,-2.294,-1.214,0.2692,-1.228,-0.1415,-1.865,3.404,-0.5776,0.3384,-0.7516,-0.5946,-0.7487,-1.133,-1.208,-1.28,-1.395,-0.7055,0.4369,-1.499,-0.2637,-0.2509,-0.8143,-1.252,0.09712,2.36,-1.414,-0.3471,6.976e-32,2.088,3.275,-1.15,-0.7042,0.2449,1.242,0.2018,-0.04983,2.274,2.691,-1.142,1.138,-1.67,2.413,0.3856,3.163,0.1851,2.555,-0.671,-2.433,-1.005,2.102,-1.413,-1.549,-0.8758,-0.931,2.07,0.5925,-1.958,0.0343,-0.4563,-1.437,3.235,-0.07975,0.8548,3.247,1.255,1.947,-1.737,-2.38,-3.242,0.9028,-1.779,-1.031,0.3951,-0.7134,2.004,2.145,-0.457,2.134,3.707,-0.2737,1.112,0.2841,-0.1216,0.5803,0.04971,1.022,-2.107,-0.2499,2.475,-1.167,-1.127,-0.5255,0.4317,-0.05843,0.2918,0.1684,-1.345,1.716,2.844,-1.08,2.578,-0.6887,-2.127,-2.872,3.477,-2.421,0.1647,-0.206,-0.1626,-1.246,-0.1005,-3.094,-0.2228,-1.011,0.7438,-1.535,-1.114,-1.066,-1.056,-0.08744,-2.027,0.2896,1.995,7.659e-33,-0.9288,0.4056,-0.6998,1.317,-0.7183,0.1144,-0.4794,0.07087,0.6429,-0.1903,-0.12,-0.9506,-1.265,0.7166,0.2774,1.274,-0.0265,0.684,-1.571,1.354,1.77,2.461,0.08791,0.04866,0.2159,1.03,-0.5545,2.325,-0.139,-3.316,2.395,1.977,-1.6,0.2573,-0.242,-2.131,-2.035,4.663,-1.189,-0.5515,-0.8373,-1.509,-1.343,-2.66,0.2975,-1.041,-0.07252,-1.608,2.177,2.336,0.7328,0.8123,-0.02989,1.238,-2.926,-1.457,-0.3135,1.867,-1.404,-1.4,4.863,0.2,-0.4306,-2.181,-1.442,1.936,1.71,2.645,-3.903,1.25,0.3732,0.3013,0.1391,0.4794,1.76,0.7583,-1.878,0.7638,1.444,0.5079,-0.8969,-0.1665,2.09,0.5215,-0.13,1.744,-3.702,1.303,2.247,-0.2477,2.764,-3.654,-0.8422,2.969,0.3112,2.187e-07,-0.7497,-0.9228,-1.124,0.3977,0.2229,0.4151,0.9714,-0.2628,2.216,3.133,-0.8302,-1.775,1.664,0.1193,-1.789,1.106,-2.599,-1.892,-2.174,1.36,-3.389,-1.455,-3.178,-0.1311,-2.254,-0.386,0.5065,1.68,-0.6929,2.683,-1.516,-3.167,0.9815,-1.288,-3.511,3.252,3.903,0.5691,-1.252,1.097,-1.19,-1.126,1.712,-0.5535,0.0163,-0.5229,0.346,-0.8928,0.6903,-0.05503,2.428,-0.6043,-1.546,1.002,0.9395,1.159,-0.5521,0.5624,-0.3204,2.68,-1.056,-1.591,2.281,1.313], roastB: -0.828297
+  };
+  var grader = { state: "loading", pct: 0, embed: null };
+  function dot(a, b) { var s = 0; for (var i = 0; i < a.length; i++) s += a[i] * b[i]; return s; }
+  function clamp01(x) { return Math.max(0, Math.min(1, x)); }
+  function mlLib() {
+    return new Promise(function (res, rej) {
+      if (window.uecML) return res(window.uecML);
+      window.addEventListener("uec-ml", function () { res(window.uecML); }, { once: true });
+      setTimeout(function () { rej(new Error("timeout")); }, 60000);
+    });
+  }
+  async function embedMany(ext, texts) {
+    var out = await ext(texts, { pooling: "mean", normalize: true });
+    var d = out.data, n = texts.length, dim = d.length / n, r = [];
+    for (var i = 0; i < n; i++) r.push(Array.prototype.slice.call(d, i * dim, (i + 1) * dim));
+    return r;
+  }
+  async function loadGrader() {
+    lsSet("uec-grader-v2", null); // old in-browser training cache, no longer used
+    try {
+      var ml = await mlLib();
+      var ext = await ml.pipeline("feature-extraction", "Xenova/all-MiniLM-L6-v2", {
+        progress_callback: function (p) { if (p && p.status === "progress" && /onnx/.test(p.file || "")) { grader.pct = Math.round(p.progress || 0); renderGrader(); } }
+      });
+      grader.embed = async function (t) { return (await embedMany(ext, [t]))[0]; };
+      await grader.embed("warm up");
+      grader.state = "ready";
+    } catch (e) { grader.state = "failed"; }
+    renderGrader();
+  }
+  function sigm(x) { return 1 / (1 + Math.exp(-x)); }
+  function egoLevel(e) { return sigm(dot(e, GRADER_W.ego) + GRADER_W.egoB); }
+  function humbleLevel(e) { return sigm(dot(e, GRADER_W.humble) + GRADER_W.humbleB); }
+  function roastLevel(e) { return sigm(dot(e, GRADER_W.roast) + GRADER_W.roastB); }
+  // "Everyone is better than me" / "You're faster than I am": someone else comes out on top, so it isn't a brag.
+  // ("Nobody is better than me" and "Everyone is worse than me" still count as brags.)
+  function othersAhead(lower) {
+    var m = /^(.*?)\bthan (me|i am|i'll|i will|i)\b/.exec(lower);
+    if (!m) return false;
+    var pre = m[1].trim(), lead = /^(honestly|i think|i know|i feel like|i guess|i believe|i admit|to be honest|let's be real|i swear|ngl|tbh|okay|ok|well|yeah|man|bro|dude)[, ]+(that )?/;
+    for (var i = 0; i < 3; i++) pre = pre.replace(lead, "");
+    if (/\b(i|i'm|im|i've|i'd)\b/.test(pre)) return false;
+    if (/\b(no ?one|nobody|none|never|not|nothing|no)\b|n't\b/.test(pre)) return false;
+    if (/\b(worse|dumber|slower|weaker|uglier|lamer|poorer|less|lazier|stupider|weirder)\b/.test(pre)) return false;
+    return true;
+  }
+  function renderGrader() {
+    var el = $("graderNote"); if (!el) return;
+    el.dataset.state = grader.state;
+    el.textContent = grader.state === "ready" ? "AI grader ready." :
+      grader.state === "failed" ? "The AI grader couldn't load on this device, so ranked is unavailable here. Practice uses the quick word scanner." :
+      "Loading the AI grader" + (grader.pct ? " (" + grader.pct + "%)" : "") + "… Ranked opens when it's ready.";
+    setNet(netState);
+  }
+  // Grades one sentence. Returns { reject } for near-copies, otherwise { text, pts, roast, notes }.
+  async function gradeSentence(raw, m, oppName) {
+    var text = String(raw).replace(/\s+/g, " ").trim().slice(0, 200);
+    var lower = text.replace(/’/g, "'").toLowerCase();
+    var words = lower.match(/[a-z0-9']+/g) || [];
+    var e = await grader.embed(text);
+    var sim = 0;
+    (m.embs || []).forEach(function (p) { sim = Math.max(sim, dot(e, p)); });
+    if (sim >= SIM_REJECT) return { reject: "That's basically something already said this match. Brag about something new." };
+    var z = egoLevel(e), notes = [], pts = 0;
+    var behind = othersAhead(lower);
+    if (behind) z = Math.min(z, EGO_FLOOR - 0.01);
+    if (z >= EGO_FLOOR) pts = BRAG_MAX * Math.pow(clamp01((z - EGO_FLOOR) / (EGO_TOP - EGO_FLOOR)), 1.3);
+    else {
+      var h = behind ? 1 : humbleLevel(e);
+      if (h >= HUMBLE_FLOOR) pts = HUMBLE_MIN * clamp01((h - HUMBLE_FLOOR) / (HUMBLE_TOP - HUMBLE_FLOOR));
+    }
+    notes.push("AI ego rating " + Math.round(z * 100) + "/100");
+    if (behind) notes.push("someone else comes out on top");
+    else if (pts < 0) notes.push("humble");
+    if (pts > 0 && words.length < 4) { pts *= 0.6; notes.push("short, so it counts less"); }
+    if (pts > 0 && sim >= SIM_SIMILAR) { pts *= 0.5; notes.push("too close to an earlier brag"); }
+    var gib = 0;
+    var names = [].concat(oppName || []).map(function (n) { return String(n).toLowerCase(); });
+    words.forEach(function (w) { if (w !== "champ" && names.indexOf(w) < 0 && gibberish(w)) gib++; });
+    if (gib) {
+      if (gib / Math.max(1, words.length) >= 0.3) { pts = Math.min(pts, 0); notes.push("mostly gibberish, so nothing counts"); }
+      pts -= GIB_PENALTY * gib;
+      notes.push("gibberish: −" + fmt(GIB_PENALTY * gib) + " for " + gib + " made-up word" + (gib > 1 ? "s" : ""));
+    }
+    var roast = 0;
+    var targeted = /\b(you|your|yours|you're|youre|ur|u|rival|opponent|y'all|yall|guys)\b/.test(lower) || names.some(function (n) { return lower.indexOf(n) >= 0; });
+    if (targeted && !gib) {
+      var rz = roastLevel(e);
+      if (rz >= ROAST_FLOOR) roast = ROAST_CAP * clamp01((rz - ROAST_FLOOR) / (ROAST_TOP - ROAST_FLOOR));
+      if (roast > 0) {
+        pts = Math.max(pts, 0) * 0.5;
+        if (!oppName) { notes.push("no rival to roast in practice"); roast = 0; }
+        else if (typeof oppName === "string") notes.push("roasted " + oppName + " −" + fmt(Math.round(roast / 10) * 10));
+      }
+    }
+    if (!m.embs) m.embs = [];
+    m.embs.push(e);
+    return { text: text, pts: Math.max(-20000, Math.min(LINE_MAX, Math.round(pts / 10) * 10)), roast: Math.min(ROAST_CAP, Math.round(roast / 10) * 10), notes: notes };
+  }
+
+  /* ---------- UI helpers ---------- */
+  var toastT;
+  function toast(msg) { var t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove("show"); }, 3400); }
+  function showScreen(n) { ["lobby", "match", "result"].forEach(function (s) { $("screen-" + s).hidden = s !== n; }); window.scrollTo(0, 0); }
+  function showOverlay(kind) { $("overlay").hidden = false; $("ovSearch").hidden = kind !== "search"; $("ovCount").hidden = kind !== "count"; }
+  function hideOverlay() { $("overlay").hidden = true; }
+  function ago(t) {
+    var s = Math.max(0, (Date.now() - t) / 1000);
+    if (s < 60) return "just now"; if (s < 3600) return Math.floor(s / 60) + " min ago";
+    if (s < 86400) return Math.floor(s / 3600) + " h ago"; return Math.floor(s / 86400) + " d ago";
+  }
+  function tweenNum(el, to) {
+    var from = el._v || 0; el._v = to;
+    if (reduceMotion || from === to) { el.textContent = fmt(to); return; }
+    var start = performance.now(), dur = 600;
+    cancelAnimationFrame(el._raf);
+    (function step(now) {
+      var k = Math.min(1, (now - start) / dur); k = 1 - Math.pow(1 - k, 3);
+      el.textContent = fmt(from + (to - from) * k);
+      if (k < 1) el._raf = requestAnimationFrame(step);
+    })(start);
+  }
+
+  /* ---------- Background sky + particle FX ---------- */
+  var sky = $("sky"), sctx = sky.getContext("2d"), stars = [];
+  var fx = $("fx"), fctx = fx.getContext("2d"), parts = [], fxRun = false;
+  function sizeCanvases() {
+    var d = window.devicePixelRatio || 1, w = innerWidth, hh = innerHeight;
+    [sky, fx].forEach(function (c) { c.width = w * d; c.height = hh * d; });
+    sctx.setTransform(d, 0, 0, d, 0, 0); fctx.setTransform(d, 0, 0, d, 0, 0);
+    stars = [];
+    var n = Math.round(w * hh / 12000);
+    for (var i = 0; i < n; i++) stars.push({ x: Math.random() * w, y: Math.random() * hh, r: Math.random() * 1.6 + .3, s: Math.random() * .25 + .04, p: Math.random() * 6.28, c: Math.random() < .2 ? "255,92,138" : "245,196,81" });
+    if (reduceMotion) drawSky(0);
+  }
+  function drawSky(t) {
+    var w = innerWidth, hh = innerHeight;
+    sctx.clearRect(0, 0, w, hh);
+    for (var i = 0; i < stars.length; i++) {
+      var s = stars[i];
+      if (!reduceMotion) { s.y -= s.s; if (s.y < -4) { s.y = hh + 4; s.x = Math.random() * w; } }
+      var a = .25 + .35 * (0.5 + 0.5 * Math.sin(t / 900 + s.p));
+      sctx.fillStyle = "rgba(" + s.c + "," + a.toFixed(3) + ")";
+      sctx.beginPath(); sctx.arc(s.x, s.y, s.r, 0, 6.283); sctx.fill();
+    }
+  }
+  function skyLoop(t) { drawSky(t); requestAnimationFrame(skyLoop); }
+  var COLORS = ["#f5c451", "#ffe08a", "#ff5c8a", "#ffffff", "#8f7bff"];
+  function burst(x, y, n) {
+    if (reduceMotion) return;
+    for (var i = 0; i < n; i++) {
+      var a = Math.random() * Math.PI * 2, sp = 2 + Math.random() * 7;
+      parts.push({ x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 3, life: 50 + Math.random() * 50, age: 0, r: 2 + Math.random() * 3.5, c: COLORS[i % COLORS.length], rot: Math.random() * 6, vr: (Math.random() - .5) * .3, sq: Math.random() < .5 });
+    }
+    if (!fxRun) { fxRun = true; requestAnimationFrame(fxLoop); }
+  }
+  function fxLoop() {
+    fctx.clearRect(0, 0, innerWidth, innerHeight);
+    parts = parts.filter(function (p) { return p.age < p.life; });
+    parts.forEach(function (p) {
+      p.age++; p.vy += .18; p.vx *= .985; p.x += p.vx; p.y += p.vy; p.rot += p.vr;
+      fctx.globalAlpha = Math.max(0, 1 - p.age / p.life);
+      fctx.fillStyle = p.c;
+      if (p.sq) { fctx.save(); fctx.translate(p.x, p.y); fctx.rotate(p.rot); fctx.fillRect(-p.r, -p.r / 2, p.r * 2, p.r); fctx.restore(); }
+      else { fctx.beginPath(); fctx.arc(p.x, p.y, p.r, 0, 6.283); fctx.fill(); }
+    });
+    fctx.globalAlpha = 1;
+    if (parts.length) requestAnimationFrame(fxLoop); else { fxRun = false; fctx.clearRect(0, 0, innerWidth, innerHeight); }
+  }
+  function popup(el, pts) {
+    var r = el.getBoundingClientRect();
+    var p = h("div", "popup" + (pts < 0 ? " neg" : ""), (pts >= 0 ? "+" : "−") + fmt(Math.abs(pts)));
+    p.style.left = (r.left + r.width / 2) + "px"; p.style.top = (r.top + 10) + "px";
+    document.body.append(p); setTimeout(function () { p.remove(); }, 1300);
+    if (pts > 0) burst(r.left + r.width / 2, r.top + 20, Math.min(90, 12 + pts / 400));
+  }
+  function confetti() {
+    if (reduceMotion) return;
+    for (var i = 0; i < 5; i++) (function (i) { setTimeout(function () { burst(innerWidth * (0.15 + 0.175 * i), innerHeight * 0.3, 70); }, i * 140); })(i);
+  }
+  window.addEventListener("resize", sizeCanvases);
+  sizeCanvases();
+  if (!reduceMotion) requestAnimationFrame(skyLoop);
+
+  /* ---------- Accounts ---------- */
+  var LKEY = "uec-login" + SFX, MADE = "uec-made" + SFX, OLD = "uec-profile" + SFX;
+  var acct = null;          // { uid, name, lower } when signed in
+  var me = null;            // stats for the signed-in account
+  var sid = null, sessionT = 0;
+  var accounts = {}, byUid = {};
+  var failCount = 0, lockUntil = 0;
+
+  // Account records live on a public relay, so anyone can publish a fake one to take over a name.
+  // Records never change after sign-up, so once this browser has seen a settled record for a name
+  // it keeps it (pins it) and ignores any different record for that name or uid. When a fake one
+  // of your own account shows up, your browser puts the real record back on the relay.
+  var LEFT_GRACE = 6000;
+  var PIN_KEY = "uec-acct-pins", OWN = "uec-own" + SFX, PIN_AFTER = 120000, REPAIR_GAP = 60000;
+  var pins = lsGet(PIN_KEY) || {}, repairedAt = 0;
+  function sameRec(a, b) { return a.uid === b.uid && a.salt === b.salt && a.hash === b.hash && a.iter === b.iter; }
+  function settled(rec) { return Date.now() - rec.created > PIN_AFTER; }
+  function pinRec(lower, rec) {
+    if (!settled(rec) || (pins[lower] && sameRec(pins[lower], rec))) return;
+    pins[lower] = { name: rec.name, uid: rec.uid, salt: rec.salt, hash: rec.hash, iter: rec.iter, created: rec.created };
+    lsSet(PIN_KEY, pins);
+  }
+  function unpin(lower) { if (pins[lower]) { delete pins[lower]; lsSet(PIN_KEY, pins); } }
+  // "Signed in somewhere else" notices must carry a code only someone with the password can make,
+  // or anyone could kick a player out mid-match. The key is derived from the password at sign-in.
+  var SKEY = "uec-skey" + SFX, healAt = {};
+  async function sessionKeyHex(pw, salt) {
+    var material = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveBits"]);
+    var bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode("uec-session|" + salt), iterations: PW_ITER }, material, 256);
+    return hexOf(bits);
+  }
+  async function sessionMac(uid, sid, t) {
+    var hex = lsGet(SKEY);
+    if (!hex || typeof hex !== "string") return null;
+    var key = await crypto.subtle.importKey("raw", bytesOf(hex), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    return hexOf(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode("session|" + uid + "|" + sid + "|" + t)));
+  }
+  async function pubSession() {
+    if (!acct) return;
+    var u = acct.uid, mac = await sessionMac(u, sid, sessionT).catch(function () { return null; });
+    if (acct && acct.uid === u) pub(BASE + "/session/" + u, { sid: sid, t: sessionT, mac: mac || undefined }, true, 1);
+  }
+  // Put one of our own records back when someone else overwrote it, at most once per `gap`.
+  function heal(kind, gap, fn) { if (Date.now() - (healAt[kind] || 0) < gap) return; healAt[kind] = Date.now(); fn(); }
+
+  // Only the owner republishes: their password proved which record is real when they signed in.
+  function repairOwn(lower) {
+    var own = lsGet(OWN);
+    if (!acct || acct.lower !== lower || !own || own.uid !== acct.uid || BLOCKED[own.uid]) return;
+    if (Date.now() - repairedAt < REPAIR_GAP) return;
+    repairedAt = Date.now();
+    pub(BASE + "/acct/" + lower, { v: 1, name: own.name, uid: own.uid, salt: own.salt, hash: own.hash, iter: own.iter, created: own.created }, true, 1);
+  }
+  Object.keys(pins).forEach(function (lower) {
+    var r = pins[lower];
+    if (!r || BLOCKED[r.uid] || r.name.toLowerCase() !== lower) { delete pins[lower]; return; }
+    accounts[lower] = r; byUid[r.uid] = r;
+  });
+
+  function hexOf(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }
+  function bytesOf(hex) { var a = new Uint8Array(hex.length / 2); for (var i = 0; i < a.length; i++) a[i] = parseInt(hex.substr(i * 2, 2), 16); return a; }
+  async function hashPw(pw, saltHex, iter) {
+    var key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveBits"]);
+    var bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: bytesOf(saltHex), iterations: iter }, key, 256);
+    return hexOf(bits);
+  }
+  function freshStats() { return { rating: 1000, wins: 0, losses: 0, draws: 0, best: 0, games: 0, vs: {} }; }
+  function statsKey(uid) { return "uec-stats-" + uid + SFX; }
+  function saveStats() { if (acct) lsSet(statsKey(acct.uid), me); }
+
+  var synced = false, syncWaiters = [];
+  function whenConnected() {
+    return new Promise(function (res) {
+      var start = Date.now();
+      (function check() { if (connected) res(true); else if (Date.now() - start > 12000) res(false); else setTimeout(check, 250); })();
+    });
+  }
+  function whenSynced() {
+    return new Promise(function (res) {
+      if (synced) return res(true);
+      syncWaiters.push(res);
+      setTimeout(function () { res(synced); }, 8000);
+    });
+  }
+
+  async function register(name, pw, pw2) {
+    if (!/^[A-Za-z0-9_]{3,20}$/.test(name)) throw "Usernames are 3–20 letters, numbers or underscores.";
+    if (pw.length < 8) throw "Use a password with at least 8 characters, and don't reuse one from another site.";
+    if (pw !== pw2) throw "The two passwords don't match.";
+    if (!(await whenConnected())) throw "Can't reach the game server. Check your connection and try again.";
+    if (!(await whenSynced())) throw "The game server is slow right now. Try again in a moment.";
+    var lower = name.toLowerCase();
+    if (BANNED_NAMES[hx(lower)]) throw "That name isn't available.";
+    if (accounts[lower]) throw "That name is taken. Pick another, or sign in if it's yours.";
+    var made = lsGet(MADE);
+    if (made && made !== lower) throw "This device already created the account “" + made + "”. Sign in to it instead.";
+    var salt = hexOf(crypto.getRandomValues(new Uint8Array(16)));
+    var hash = await hashPw(pw, salt, PW_ITER);
+    var uid = (rid() + rid()).slice(0, 18);
+    pub(BASE + "/acct/" + lower, { v: 1, name: name, uid: uid, salt: salt, hash: hash, iter: PW_ITER, created: Date.now() }, true, 1);
+    await new Promise(function (r) { setTimeout(r, 1800); });
+    if (!accounts[lower] || accounts[lower].uid !== uid) throw "Someone just took that name. Pick another.";
+    lsSet(MADE, lower);
+    // Carry over stats from before accounts existed, then retire the old anonymous record.
+    var old = lsGet(OLD), stats = freshStats();
+    if (old && old.id && old.games > 0 && !BLOCKED[old.id]) {
+      stats = { rating: num(old.rating, 100, 5000, 1000), wins: old.wins | 0, losses: old.losses | 0, draws: old.draws | 0, best: num(old.best, 0, MAX_BEST, 0), games: old.games | 0, vs: {} };
+      pub(BASE + "/ranked/" + safeId(old.id), null, true, 1);
+      toast("Your old rating and record moved to your new account.");
+    }
+    if (old && old.id) pub(BASE + "/online/" + safeId(old.id), null, true);
+    lsSet(OLD, null);
+    lsSet(SKEY, await sessionKeyHex(pw, accounts[lower].salt));
+    signIn(accounts[lower], stats);
+  }
+
+  async function login(name, pw) {
+    if (Date.now() < lockUntil) throw "Too many wrong tries. Wait " + Math.ceil((lockUntil - Date.now()) / 1000) + " seconds.";
+    if (!name || !pw) throw "Enter your username and password.";
+    if (!(await whenConnected())) throw "Can't reach the game server. Check your connection and try again.";
+    if (!(await whenSynced())) throw "The game server is slow right now. Try again in a moment.";
+    var rec = accounts[name.toLowerCase()];
+    if (!rec || BLOCKED[rec.uid]) throw "No account with that username.";
+    var hsh = await hashPw(pw, rec.salt, rec.iter);
+    if (hsh !== rec.hash) {
+      failCount++;
+      if (failCount >= 5) { lockUntil = Date.now() + 30000; failCount = 0; }
+      throw "Wrong password.";
+    }
+    failCount = 0;
+    lsSet(SKEY, await sessionKeyHex(pw, rec.salt));
+    signIn(rec, null);
+  }
+
+  function signIn(rec, stats) {
+    acct = { uid: rec.uid, name: rec.name, lower: rec.name.toLowerCase() };
+    lsSet(LKEY, acct); noteSeen(acct.uid);
+    lsSet(OWN, { name: rec.name, uid: rec.uid, salt: rec.salt, hash: rec.hash, iter: rec.iter, created: rec.created });
+    var cached = lsGet(statsKey(acct.uid)), remote = rawRanked[acct.uid];
+    me = stats || cached || freshStats();
+    if (remote && remote.games > (me.games || 0)) me = Object.assign(freshStats(), remote, { vs: (cached && cached.vs) || {} });
+    if (!me.vs) me.vs = {};
+    saveStats();
+    sid = rid(); sessionT = Date.now();
+    applyCorrections();
+    reconnect();
+    renderAuth(); renderMe(); renderBoard();
+  }
+
+  function signOut(msg) {
+    if (searching) stopSearch();
+    if (match && match.online && match.phase !== "done") endRound(true);
+    if (acct) pub(BASE + "/online/" + acct.uid, null, true);
+    acct = null; me = null; sid = null;
+    lsSet(LKEY, null); lsSet(OWN, null); lsSet(SKEY, null);
+    reconnect();
+    hideOverlay(); showScreen("lobby"); renderAuth(); renderBoard();
+    if (msg) toast(msg);
+  }
+
+  /* ---------- Device identity (stops playing yourself) ---------- */
+  var DEV_KEY = "uec-device"; // shared by every login slot in this browser
+  function readCookie(n) { var mm = document.cookie.match(new RegExp("(?:^|; )" + n + "=([a-z0-9]+)")); return mm ? mm[1] : null; }
+  var DEV = (function () {
+    var v = null; try { v = localStorage.getItem(DEV_KEY); } catch (e) {}
+    v = v || readCookie("uecdev") || (rid() + rid());
+    try { localStorage.setItem(DEV_KEY, v); } catch (e) {}
+    try { document.cookie = "uecdev=" + v + "; max-age=315360000; path=/; SameSite=Lax"; } catch (e) {}
+    return v;
+  })();
+  var myDv = "", myFp = "", myFm = "";
+  async function sha(x) { return hexOf(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(x))).slice(0, 16); }
+  function canvasPrint() {
+    try { var c = document.createElement("canvas"); c.width = 220; c.height = 30; var x = c.getContext("2d"); x.textBaseline = "top"; x.font = "16px Arial"; x.fillStyle = "#f60"; x.fillRect(100, 1, 62, 20); x.fillStyle = "#069"; x.fillText("Unmatched ego ♛ 1.0", 2, 4); return c.toDataURL(); } catch (e) { return ""; }
+  }
+  (async function () {
+    try {
+      var n = navigator, sc = screen;
+      var machine = [sc.width, sc.height, sc.colorDepth, new Date().getTimezoneOffset(), Intl.DateTimeFormat().resolvedOptions().timeZone, n.hardwareConcurrency, n.deviceMemory, n.platform, n.maxTouchPoints, (n.languages || []).join(",")].join("|");
+      myDv = await sha("dev|" + DEV);
+      myFm = await sha("fm|" + machine);
+      myFp = await sha("fp|" + machine + "|" + n.userAgent + "|" + canvasPrint());
+    } catch (e) {}
+  })();
+  var SEEN_KEY = "uec-device-accounts"; // every account that has signed in on this browser
+  function seenHere() { return lsGet(SEEN_KEY) || []; }
+  function noteSeen(uid) { var a = seenHere(); if (a.indexOf(uid) < 0) { a.push(uid); lsSet(SEEN_KEY, a.slice(-50)); } }
+  function sameOwner(uid, info) { return seenHere().indexOf(uid) >= 0 || (!!info && !!info.dv && !!myDv && info.dv === myDv); }
+  var devInfo = {}; // uid -> device hashes they last announced
+  function noteDev(uid, d) { if (d && (d.dv || d.fp)) devInfo[uid] = { dv: String(d.dv || "").slice(0, 16), fp: String(d.fp || "").slice(0, 16), fm: String(d.fm || "").slice(0, 16) }; }
+  function devFields() { return { dv: myDv, fp: myFp, fm: myFm }; }
+  function established(uid) {
+    var rec = byUid[uid], r = ranked[uid];
+    return !!rec && (r ? r.games : 0) >= 3 && Date.now() - (rec.created || 0) >= 86400000;
+  }
+
+  /* ---------- Network (free public MQTT broker) ---------- */
+  var client = null, connected = false, netState = "connecting";
+  var ranked = {}, rawRanked = {}, online = {}, queue = {}, queue2 = {}, matches = {};
+  function pub(topic, obj, retain, qos) {
+    if (!client || !connected) return;
+    try { client.publish(topic, obj == null ? "" : JSON.stringify(obj), { retain: !!retain, qos: qos || 0 }); } catch (e) {}
+  }
+  function announce() { if (acct) pub(BASE + "/online/" + acct.uid, Object.assign({ name: acct.name, rating: me.rating, t: Date.now() }, devFields()), true); }
+  function pubRanked() {
+    if (acct && me.games > 0) pub(BASE + "/ranked/" + acct.uid, { name: acct.name, rating: me.rating, wins: me.wins, losses: me.losses, draws: me.draws, best: me.best, games: me.games, t: Date.now(), dv: myDv, fp: myFp, fm: myFm }, true, 1);
+  }
+  function onlineCount() { var n = 0, now = Date.now(); Object.keys(online).forEach(function (k) { if (now - online[k].t < 150000) n++; }); return n; }
+  function setNet(s) {
+    netState = s;
+    $("netPill").dataset.state = s;
+    $("netText").textContent = s === "online" ? "Online · " + onlineCount() + " signed in" : s === "connecting" ? "Connecting…" : "Offline · practice only";
+    $("findBtn").disabled = s !== "online" || !acct || grader.state !== "ready";
+    $("find2Btn").disabled = $("findBtn").disabled;
+    $("againBtn").disabled = s !== "online" || !acct || grader.state !== "ready";
+    $("searchOnline").textContent = onlineCount();
+  }
+  var heartbeat = null;
+  function connect() {
+    if (!window.mqtt) { setNet("offline"); return; }
+    var opts = { clientId: "uec_" + (acct ? acct.uid : "guest") + "_" + Math.random().toString(36).slice(2, 7), keepalive: 30, reconnectPeriod: 4000, connectTimeout: 12000, clean: true };
+    if (acct) opts.will = { topic: BASE + "/online/" + acct.uid, payload: "", retain: true, qos: 0 };
+    var c;
+    try { c = mqtt.connect(BROKER, opts); } catch (e) { setNet("offline"); return; }
+    client = c;
+    c.on("connect", function () {
+      if (c !== client) return;
+      connected = true;
+      var subs = [BASE + "/ban/+", BASE + "/acct/+", BASE + "/ranked/+", BASE + "/online/+", BASE + "/matches/+", BASE + "/queue/+", BASE + "/queue2/+"];
+      if (acct) {
+        subs.push(BASE + "/inbox/" + acct.uid);
+        pubSession();
+        subs.push(BASE + "/session/" + acct.uid);
+      }
+      if (match && match.online) subs.push(BASE + "/match/" + match.mid + "/+");
+      c.subscribe(subs, { qos: 1 });
+      announce(); pubRanked();
+      setNet("online");
+      if (!synced) setTimeout(function () { synced = true; syncWaiters.splice(0).forEach(function (f) { f(true); }); renderBoard(); renderFeed(); }, 2500);
+    });
+    c.on("close", function () { if (c === client) { connected = false; setNet("connecting"); } });
+    c.on("offline", function () { if (c === client) { connected = false; setNet("offline"); } });
+    c.on("error", function () {});
+    c.on("message", function (t, p) { if (c === client) onMsg(t, p); });
+  }
+  function reconnect() {
+    if (client) { var old = client; client = null; connected = false; try { old.end(true); } catch (e) {} }
+    setNet("connecting");
+    connect();
+  }
+  heartbeat = setInterval(announce, 45000);
+  setTimeout(function () { if (!connected) setNet("offline"); }, 15000);
+  window.addEventListener("beforeunload", function () {
+    if (!acct) return;
+    if (searching) pub(qTopic(searching.mode), null, true);
+    pub(BASE + "/online/" + acct.uid, null, true);
+  });
+
+  function onMsg(topic, payload) {
+    var p = topic.split("/"); if (p[0] !== BASE) return;
+    var kind = p[1], id = p[2] || "", d = null, s = payload ? payload.toString() : "";
+    if (s) { try { d = JSON.parse(s); } catch (e) { return; } if (!d || typeof d !== "object") return; }
+    if (kind === "ban") {
+      var bid = safeId(id);
+      if (d && d.uid === bid) verifyBan(bid, d).then(function (ok) { if (ok) applyBan(bid); });
+      return;
+    }
+    if (kind === "acct") {
+      var lower = String(id).toLowerCase().replace(/[^a-z0-9_]/g, "");
+      if (!d) { // only a banned account's record may disappear
+        var gone = accounts[lower];
+        if (gone && BLOCKED[gone.uid]) { delete accounts[lower]; delete byUid[gone.uid]; renderBoard(); }
+        return;
+      }
+      var rec = { name: cleanName(d.name), uid: safeId(d.uid), salt: String(d.salt || "").replace(/[^0-9a-f]/g, ""), hash: String(d.hash || "").replace(/[^0-9a-f]/g, ""), iter: num(d.iter, 10000, 1000000, PW_ITER) | 0, created: num(d.created, 0, 9e15, 0) };
+      if (!rec.uid || rec.name.toLowerCase() !== lower || rec.salt.length !== 32 || rec.hash.length !== 64 || BLOCKED[rec.uid]) return;
+      var prev = accounts[lower], owner = byUid[rec.uid];
+      if (prev && sameRec(prev, rec)) { pinRec(lower, prev); return; }
+      // A settled record never changes, and a uid never moves to another name: anything else is forged.
+      if (prev && (pins[lower] || settled(prev))) { repairOwn(lower); return; }
+      if (owner && owner !== prev) return;
+      if (prev && prev.uid !== rec.uid && prev.created <= rec.created) return; // sign-up race: first claim keeps the name
+      if (prev && prev.uid === rec.uid) return; // same account, different password: forged
+      if (prev) delete byUid[prev.uid];
+      accounts[lower] = rec; byUid[rec.uid] = rec;
+      pinRec(lower, rec);
+      if (synced) renderBoard();
+      return;
+    }
+    id = safeId(id);
+    if (BLOCKED[id] || (kind === "match" && BLOCKED[safeId(p[3])])) return;
+    if (kind === "session") {
+      if (acct && id === acct.uid && d && d.sid !== sid && num(d.t, 0, 9e15, 0) > sessionT && typeof d.mac === "string") {
+        var who = acct.uid, mySid = sid;
+        // Only sign out if the notice was made with this account's password.
+        sessionMac(who, String(d.sid), d.t).then(function (mac) {
+          if (mac && mac === d.mac && acct && acct.uid === who && sid === mySid) signOut("You signed in on another device, so you were signed out here.");
+        }, function () {});
+      }
+    } else if (kind === "ranked") {
+      if (acct && id === acct.uid && me && me.games > 0 && (!d || num(d.rating, 0, 5000, -1) !== me.rating || num(d.games, 0, 1e6, -1) !== me.games || num(d.best, 0, 1e9, -1) !== me.best || num(d.wins, 0, 1e6, -1) !== me.wins || num(d.losses, 0, 1e6, -1) !== me.losses)) {
+        heal("ranked", 10000, pubRanked); // only this device's numbers are ours while signed in here
+      }
+      if (!d) { delete ranked[id]; delete rawRanked[id]; }
+      else {
+        var r = { rating: num(d.rating, 0, 5000, 1000), wins: num(d.wins, 0, 1e6, 0) | 0, losses: num(d.losses, 0, 1e6, 0) | 0, draws: num(d.draws, 0, 1e6, 0) | 0, best: num(d.best, 0, 1e9, 0), games: num(d.games, 0, 1e6, 0) | 0 };
+        rawRanked[id] = r; noteDev(id, d);
+        if (r.best <= MAX_BEST && Math.abs(r.rating - 1000) <= 32 * r.games + 1) ranked[id] = r; else delete ranked[id];
+      }
+      renderBoard();
+    } else if (kind === "online") {
+      if (!d) {
+        delete online[id];
+        if (acct && id === acct.uid) { if (connected) heal("online", 3000, announce); }
+        // Anyone can post "left", so wait a moment: a player who is still here announces themselves again.
+        else if (match && match.mode === 2) {
+          if (match.roster.indexOf(id) >= 0) { var m2 = match; setTimeout(function () { if (match === m2 && !online[id]) playerLeft(id, " left the match"); }, LEFT_GRACE); }
+        } else if (match && match.online && match.oppInfo.id === id && (match.phase === "live" || match.phase === "countdown")) {
+          var m1 = match;
+          setTimeout(function () {
+            if (match !== m1 || online[id] || m1.oppForfeit || (m1.phase !== "live" && m1.phase !== "countdown")) return;
+            m1.oppForfeit = true; toast(m1.oppInfo.name + " left the match. You win by forfeit."); endRound(false);
+          }, LEFT_GRACE);
+        }
+      } else { online[id] = { t: num(d.t, 0, 9e15, 0) }; noteDev(id, d); }
+      setNet(netState);
+    } else if (kind === "queue") {
+      if (!d) delete queue[id]; else queue[id] = { rating: num(d.rating, 0, 5000, 1000), t: num(d.t, 0, 9e15, 0), dv: String(d.dv || "").slice(0, 16) };
+      if (searching) tryPair();
+    } else if (kind === "queue2") {
+      if (!d) delete queue2[id]; else queue2[id] = { rating: num(d.rating, 0, 5000, 1000), t: num(d.t, 0, 9e15, 0), dv: String(d.dv || "").slice(0, 16) };
+      renderQueue();
+      if (searching) tryPair();
+    } else if (kind === "matches") {
+      if (d && pendingBest && id === pendingBest.mid && acct) {
+        var mineSide = d.a && d.a.id === acct.uid ? d.a : d.b && d.b.id === acct.uid ? d.b : null;
+        if (mineSide) settleBest(num(mineSide.total, 0, MAX_BEST, pendingBest.my));
+        else if (d.v === 2) {
+          var mine2 = [].concat(d.ta || [], d.tb || []).filter(function (x) { return x && x.id === acct.uid; })[0];
+          if (mine2) settleBest(Math.min(pendingBest.my, num(mine2.total, 0, MAX_BEST, pendingBest.my)));
+        }
+      }
+      if (!d) delete matches[id];
+      else if (d.v === 2) {
+        var tm = function (xs) { return (Array.isArray(xs) ? xs : []).slice(0, 2).map(function (x) { x = x || {}; return { id: safeId(x.id), total: num(x.total, 0, 1e9, 0) }; }); };
+        var r2 = { t: num(d.t, 0, 9e15, 0), v: 2, ta: tm(d.ta), tb: tm(d.tb) };
+        var ok2 = r2.ta.length === 2 && r2.tb.length === 2 && r2.ta.concat(r2.tb).every(function (x) { return x.id && !BLOCKED[x.id] && x.total <= MAX_BEST; });
+        if (ok2) matches[id] = r2; else delete matches[id];
+      } else {
+        var side = function (x) { x = x || {}; return { id: safeId(x.id), total: num(x.total, 0, 1e9, 0), delta: num(x.delta, -100, 100, 0) }; };
+        var mr = { t: num(d.t, 0, 9e15, 0), a: side(d.a), b: side(d.b) };
+        var fair = function (x) { return !BLOCKED[x.id] && x.total <= MAX_BEST && Math.abs(x.delta) <= 32; };
+        if (fair(mr.a) && fair(mr.b)) matches[id] = mr; else delete matches[id];
+      }
+      if (synced) renderFeed();
+    } else if (kind === "inbox") {
+      if (acct && id === acct.uid && d) onInbox(d);
+    } else if (kind === "match") {
+      if (d && match && match.online && id === match.mid) {
+        var sender = safeId(p[3]);
+        if (match.mode === 2) { if (sender !== acct.uid && match.roster.indexOf(sender) >= 0) handleTeam(sender, d); }
+        else if (sender === match.oppInfo.id) handleOpp(d);
+      }
+    }
+  }
+
+  var pendingBest = null;
+  function settleBest(official) {
+    if (!pendingBest || !me) return;
+    var v = official == null ? pendingBest.my : official;
+    pendingBest = null;
+    if (v > me.best) { me.best = v; saveStats(); pubRanked(); renderMe(); }
+  }
+  // One-off fix: a lag bug saved 71,100 as asherhawk's best; the official match record says 69,900.
+  var CORRECTIONS = { bouaz8jhincqxl57ka: { from: 71100, to: 69900 } };
+  function applyCorrections() {
+    var c = acct && CORRECTIONS[acct.uid];
+    if (c && me && me.best === c.from) { me.best = c.to; saveStats(); pubRanked(); renderMe(); }
+  }
+
+  /* ---------- Matchmaking ---------- */
+  var searching = null, lastMode = 1;
+  function qTopic(mode) { return BASE + (mode === 2 ? "/queue2/" : "/queue/") + acct.uid; }
+  function findMatch(mode) {
+    mode = mode === 2 ? 2 : 1;
+    if (!acct) { toast("Sign in or create an account to play ranked."); showScreen("lobby"); $("authName").focus(); return; }
+    if (!connected) { toast("Can't reach the game server right now. Practice solo while it reconnects."); return; }
+    if (grader.state !== "ready") { toast(grader.state === "failed" ? "Ranked needs the AI grader, and it couldn't load on this device." : "The AI grader is still loading. Try again in a moment."); return; }
+    if (searching || match) return;
+    lastMode = mode;
+    searching = { mode: mode, since: Date.now(), pending: null };
+    pubQueue();
+    searching.hb = setInterval(pubQueue, 8000);
+    searching.clock = setInterval(function () { $("searchSecs").textContent = Math.floor((Date.now() - searching.since) / 1000); renderQueue(); }, 500);
+    $("searchSecs").textContent = "0";
+    $("searchTitle").textContent = mode === 2 ? "Building a 2v2 match…" : "Looking for a rival…";
+    renderQueue();
+    showScreen("lobby"); showOverlay("search");
+    tryPair();
+  }
+  function pubQueue() { pub(qTopic(searching.mode), { rating: me.rating, t: Date.now(), dv: myDv }, true); }
+  function stopSearch() {
+    var s = searching;
+    if (!s) return;
+    clearInterval(s.hb); clearInterval(s.clock); clearTimeout(s.pendingT); clearTimeout(s.joinT);
+    if (acct) {
+      pub(qTopic(s.mode), null, true);
+      // Let a half-built 2v2 group know this player is gone.
+      if (s.mode === 2 && s.pending) Object.keys(s.pending.ok).forEach(function (u) { pub(BASE + "/inbox/" + u, { type: "cancel2", mid: s.pending.mid, from: acct.uid }, false, 1); });
+      if (s.mode === 2 && s.joining) pub(BASE + "/inbox/" + s.joining.host, { type: "decline2", mid: s.joining.mid, from: acct.uid }, false, 1);
+    }
+    searching = null; hideOverlay();
+  }
+  function renderQueue() {
+    var el = $("searchQueue"), s = searching;
+    if (!s || s.mode !== 2) { el.hidden = true; return; }
+    var now = Date.now(), n = Object.keys(queue2).filter(function (id) { return byUid[id] && !BLOCKED[id] && now - queue2[id].t < 45000; }).length;
+    el.hidden = false;
+    el.textContent = s.pending || s.joining ? "Found players. Teaming up…" : Math.max(1, n) + " in the 2v2 queue · 4 needed";
+  }
+  function tryPair() {
+    if (searching && searching.mode === 2) { tryPair2(); return; }
+    if (!searching || searching.pending || !acct) return;
+    var now = Date.now();
+    var mineSkipped = false;
+    var cands = Object.keys(queue).filter(function (id) {
+      if (id === acct.uid || !byUid[id] || now - queue[id].t >= 45000) return false;
+      if (sameOwner(id, queue[id]) || sameOwner(id, devInfo[id])) { mineSkipped = true; return false; }
+      return acct.uid < id;
+    })
+      .sort(function (a, b) { return Math.abs(queue[a].rating - me.rating) - Math.abs(queue[b].rating - me.rating); });
+    if (mineSkipped && !searching.warned) { searching.warned = true; toast("Skipped an account that was used on this device. You can't play yourself."); }
+    if (!cands.length) return;
+    var oid = cands[0];
+    var mid = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    searching.pending = { mid: mid, oid: oid };
+    pub(BASE + "/inbox/" + oid, { type: "invite", mid: mid, from: acct.uid, rating: me.rating, dv: myDv }, false, 1);
+    searching.pendingT = setTimeout(function () {
+      if (searching && searching.pending && searching.pending.mid === mid) { searching.pending = null; delete queue[oid]; tryPair(); }
+    }, 6000);
+  }
+  function onInbox(d) {
+    var from = safeId(d.from), mid = safeId(d.mid);
+    // Only real accounts, never yourself, never banned players.
+    if (!from || !mid || BLOCKED[from] || from === acct.uid || !byUid[from]) return;
+    if (/2$/.test(String(d.type))) { onInbox2(d, from, mid); return; }
+    var opp = { id: from, name: byUid[from].name, rating: num(d.rating, 0, 5000, 1000) };
+    var self = sameOwner(from, { dv: String(d.dv || "").slice(0, 16) }) || sameOwner(from, devInfo[from]);
+    if (self && (d.type === "invite" || d.type === "accept")) {
+      pub(BASE + "/inbox/" + from, { type: d.type === "invite" ? "decline" : "cancel", mid: mid, from: acct.uid }, false, 1);
+      return;
+    }
+    if (d.type === "invite") {
+      var ok = !!searching && searching.mode === 1 && !match && !searching.pending;
+      pub(BASE + "/inbox/" + from, { type: ok ? "accept" : "decline", mid: mid, from: acct.uid, rating: me.rating, dv: myDv }, false, 1);
+      if (ok) { stopSearch(); startMatch({ online: true, mid: mid, host: false, oppInfo: opp }); }
+    } else if (d.type === "accept") {
+      if (searching && searching.pending && searching.pending.mid === mid && searching.pending.oid === from) { stopSearch(); startMatch({ online: true, mid: mid, host: true, oppInfo: opp }); }
+      else pub(BASE + "/inbox/" + from, { type: "cancel", mid: mid, from: acct.uid }, false, 1);
+    } else if (d.type === "decline") {
+      if (searching && searching.pending && searching.pending.mid === mid) { clearTimeout(searching.pendingT); searching.pending = null; setTimeout(tryPair, 400); }
+    } else if (d.type === "cancel") {
+      if (match && match.online && match.mid === mid && match.phase !== "done") {
+        if (client) client.unsubscribe(BASE + "/match/" + mid + "/+");
+        match = null; hideOverlay(); showScreen("lobby"); toast("That match fell through. Searching again.");
+        findMatch(1);
+      }
+    }
+  }
+
+  /* ---------- 2v2 matchmaking ----------
+     The searcher with the lowest id picks 3 others close to its rating, splits them into fair
+     teams (best + worst vs the middle two), and invites them. The match starts once all 3 accept. */
+  function devOf(id) { return (queue2[id] && queue2[id].dv) || (devInfo[id] && devInfo[id].dv) || ""; }
+  function tryPair2() {
+    var s = searching;
+    if (!s || s.mode !== 2 || s.pending || s.joining || !acct) return;
+    var now = Date.now(), mineSkipped = false;
+    var pool = Object.keys(queue2).filter(function (id) {
+      if (id === acct.uid || !byUid[id] || BLOCKED[id] || now - queue2[id].t >= 45000) return false;
+      if (sameOwner(id, queue2[id]) || sameOwner(id, devInfo[id])) { mineSkipped = true; return false; }
+      return acct.uid < id;
+    }).sort(function (a, b) { return Math.abs(queue2[a].rating - me.rating) - Math.abs(queue2[b].rating - me.rating); });
+    if (mineSkipped && !s.warned) { s.warned = true; toast("Skipped an account that was used on this device. You can't play with or against yourself."); }
+    var pick = [];
+    pool.forEach(function (id) {
+      if (pick.length < 3 && pick.every(function (p) { var a = devOf(p); return !a || a !== devOf(id); })) pick.push(id);
+    });
+    if (pick.length < 3) return;
+    var rating = {}; rating[acct.uid] = me.rating;
+    pick.forEach(function (id) { rating[id] = ranked[id] ? ranked[id].rating : queue2[id].rating; });
+    var order = [acct.uid].concat(pick).sort(function (a, b) { return rating[b] - rating[a]; });
+    var ta = [order[0], order[3]], tb = [order[1], order[2]];
+    var mid = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    s.pending = { mid: mid, ta: ta, tb: tb, rating: rating, ok: {} };
+    pick.forEach(function (oid) { pub(BASE + "/inbox/" + oid, { type: "invite2", mid: mid, from: acct.uid, ta: ta, tb: tb, rating: rating, dv: myDv }, false, 1); });
+    renderQueue();
+    s.pendingT = setTimeout(function () {
+      if (searching !== s || !s.pending || s.pending.mid !== mid) return;
+      pick.forEach(function (oid) {
+        if (s.pending.ok[oid]) pub(BASE + "/inbox/" + oid, { type: "cancel2", mid: mid, from: acct.uid }, false, 1);
+        else delete queue2[oid]; // didn't answer: skip them until their next heartbeat
+      });
+      s.pending = null; renderQueue(); tryPair2();
+    }, 7000);
+  }
+  function teamsFrom(d) {
+    var ta = (Array.isArray(d.ta) ? d.ta : []).map(safeId), tb = (Array.isArray(d.tb) ? d.tb : []).map(safeId);
+    if (ta.length !== 2 || tb.length !== 2) return null;
+    var all = ta.concat(tb), seen = {};
+    for (var i = 0; i < 4; i++) { var u = all[i]; if (!u || seen[u] || !byUid[u] || BLOCKED[u]) return null; seen[u] = 1; }
+    return { ta: ta, tb: tb, all: all };
+  }
+  function onInbox2(d, from, mid) {
+    var s = searching;
+    if (d.type === "invite2") {
+      var t = teamsFrom(d);
+      if (!t || t.all.indexOf(acct.uid) < 0 || t.all.indexOf(from) < 0) return;
+      // Never team up with, or play against, an account from this device.
+      var mine = t.all.some(function (u) {
+        return u !== acct.uid && (sameOwner(u, devInfo[u]) || sameOwner(u, queue2[u]) || (u === from && sameOwner(u, { dv: String(d.dv || "").slice(0, 16) })));
+      });
+      var ok = !mine && !!s && s.mode === 2 && !match && !s.pending && !s.joining;
+      pub(BASE + "/inbox/" + from, { type: ok ? "accept2" : "decline2", mid: mid, from: acct.uid }, false, 1);
+      if (!ok) return;
+      var rt = {}; t.all.forEach(function (u) { rt[u] = num(d.rating && d.rating[u], 0, 5000, 1000); });
+      s.joining = { mid: mid, host: from, ta: t.ta, tb: t.tb, rating: rt };
+      renderQueue();
+      s.joinT = setTimeout(function () { if (searching === s && s.joining && s.joining.mid === mid) { s.joining = null; renderQueue(); tryPair2(); } }, 10000);
+    } else if (d.type === "accept2") {
+      var p = s && s.pending;
+      if (!p || p.mid !== mid || p.ta.concat(p.tb).indexOf(from) < 0) { pub(BASE + "/inbox/" + from, { type: "cancel2", mid: mid, from: acct.uid }, false, 1); return; }
+      p.ok[from] = 1;
+      if (Object.keys(p.ok).length < 3) return;
+      p.ta.concat(p.tb).forEach(function (u) { if (u !== acct.uid) pub(BASE + "/inbox/" + u, { type: "go2", mid: mid, from: acct.uid }, false, 1); });
+      s.pending = null; stopSearch();
+      startMatch({ online: true, mode: 2, mid: mid, host: true, ta: p.ta, tb: p.tb, rating: p.rating });
+    } else if (d.type === "decline2") {
+      if (s && s.pending && s.pending.mid === mid) {
+        var p2 = s.pending; clearTimeout(s.pendingT);
+        Object.keys(p2.ok).forEach(function (u) { pub(BASE + "/inbox/" + u, { type: "cancel2", mid: mid, from: acct.uid }, false, 1); });
+        delete queue2[from]; s.pending = null; renderQueue();
+        setTimeout(tryPair2, 400);
+      }
+    } else if (d.type === "go2") {
+      if (s && s.joining && s.joining.mid === mid && s.joining.host === from) {
+        var j = s.joining; s.joining = null; stopSearch();
+        startMatch({ online: true, mode: 2, mid: mid, host: false, ta: j.ta, tb: j.tb, rating: j.rating });
+      } else if (!(match && match.mid === mid)) pub(BASE + "/inbox/" + from, { type: "gone2", mid: mid, from: acct.uid }, false, 1);
+    } else if (d.type === "cancel2") {
+      if (s && s.joining && s.joining.mid === mid) { clearTimeout(s.joinT); s.joining = null; renderQueue(); setTimeout(tryPair2, 400); }
+    } else if (d.type === "gone2") {
+      if (match && match.mode === 2 && match.mid === mid && match.roster.indexOf(from) >= 0) playerLeft(from, " couldn't join");
+    }
+  }
+
+  /* ---------- Match ---------- */
+  var match = null;
+  function startMatch(o) {
+    match = { online: o.online, mid: o.mid, host: o.host, oppInfo: o.oppInfo || null, my: 0, their: 0, mine: [], theirs: [], keys: {}, used: {}, phase: "countdown", oppFinal: null, oppForfeit: false, forfeit: false, ratingAtStart: me ? me.rating : 1000, celebrated: false, lastSend: 0, sent: 0, oppTs: 0, oppLines: 0 };
+    if (o.mode === 2) setupTeams(o);
+    if (o.online && client) client.subscribe(BASE + "/match/" + o.mid + "/+", { qos: 1 });
+    $("youName").textContent = acct ? acct.name : "You";
+    $("youRating").textContent = o.online ? "You · " + fmt(me.rating) : "Practice";
+    $("myColCap").textContent = "Your sentences";
+    $("oppSide").hidden = !o.online; $("tug").hidden = !o.online; $("oppCol").hidden = !o.online;
+    $("cols").classList.toggle("solo", !o.online);
+    if (o.mode === 2) {
+      $("youName").textContent = "You & "; $("youName").append(nameBtn(match.mate));
+      $("oppName").textContent = ""; $("oppName").append(nameBtn(match.foes[0]), " & ", nameBtn(match.foes[1]));
+      $("myColCap").textContent = "Your team's sentences"; $("oppColCap").textContent = "Enemy team's sentences";
+    } else if (o.online) { $("oppName").textContent = ""; $("oppName").append(nameBtn(o.oppInfo.id)); $("oppRating").textContent = "Rival · " + fmt(o.oppInfo.rating); $("oppColCap").textContent = o.oppInfo.name + "'s sentences"; }
+    $("matchMode").textContent = o.mode === 2 ? "Ranked 2v2" : o.online ? "Ranked" : "Practice";
+    $("leaveBtn").textContent = o.online ? "Forfeit" : "End practice";
+    $("youScore")._v = 0; $("oppScore")._v = 0;
+    $("egoInput").value = ""; $("egoInput").disabled = false; $("sendBtn").disabled = false;
+    $("waitNote").hidden = true; $("matchBanner").hidden = true;
+    $("timer").classList.remove("hurry"); setTimer(1, o.online ? String(ROUND_MS / 1000) : "∞");
+    showScreen("match"); renderMatch();
+    if (o.online) {
+      $("countVs").textContent = o.mode === 2 ? acct.name + " & " + match.info[match.mate].name + "  vs  " + match.info[match.foes[0]].name + " & " + match.info[match.foes[1]].name : acct.name + "  vs  " + o.oppInfo.name;
+      countdown(function () { if (!match || match.phase !== "countdown") return; match.phase = "live"; match.startedAt = Date.now(); match.endsAt = Date.now() + ROUND_MS; tick(); $("egoInput").focus(); });
+    } else { match.phase = "live"; $("egoInput").focus(); }
+  }
+  function setupTeams(o) {
+    var m = match, inA = o.ta.indexOf(acct.uid) >= 0;
+    m.mode = 2; m.oppInfo = null; m.ta = o.ta; m.tb = o.tb; m.roster = o.ta.concat(o.tb);
+    m.mates = inA ? o.ta : o.tb; m.foes = inA ? o.tb : o.ta;
+    m.mate = m.mates[0] === acct.uid ? m.mates[1] : m.mates[0];
+    m.info = {}; m.tot = {}; m.lines = {}; m.ts = {}; m.fin = {}; m.n = {}; m.left = {};
+    m.roster.forEach(function (u) {
+      var r = u === acct.uid ? me.rating : ranked[u] ? ranked[u].rating : num(o.rating && o.rating[u], 0, 5000, 1000);
+      m.info[u] = { name: byUid[u] ? byUid[u].name : "Someone", rating: r };
+      m.tot[u] = 0; m.lines[u] = 0; m.ts[u] = 0;
+    });
+  }
+  function teamTotal(ids) { var m = match; return ids.reduce(function (s, u) { return s + (u === acct.uid ? m.my : m.tot[u]); }, 0); }
+  function teamAvg(ids) { return (match.info[ids[0]].rating + match.info[ids[1]].rating) / 2; }
+  function inMatchWith(uid) { return !!match && !!match.online && (match.mode === 2 ? match.roster.indexOf(uid) >= 0 : match.oppInfo.id === uid); }
+  function allIn2() { var m = match; return m.roster.every(function (u) { return u === acct.uid || m.left[u] || m.fin[u] != null; }); }
+  function playerLeft(u, why) {
+    var m = match;
+    if (!m || m.mode !== 2 || m.left[u] || m.phase === "done") return;
+    m.left[u] = true;
+    toast(m.info[u].name + why + (u === m.mate ? ". Keep bragging for your team." : "."));
+    if ((m.phase === "live" || m.phase === "countdown") && m.foes.every(function (f) { return m.left[f]; })) {
+      m.oppForfeit = true; toast("The whole enemy team is gone. You win by forfeit.");
+      endRound(false); return;
+    }
+    if (m.phase === "waiting" && allIn2()) finish(); else renderMatch();
+  }
+  function handleTeam(u, d) {
+    var m = match, now = Date.now(), nm = m.info[u].name, isMate = u === m.mate;
+    if (d.type === "line") {
+      var text = String(d.text || "").replace(/\s+/g, " ").slice(0, 200), pts = num(d.pts, -20000, LINE_MAX, 0);
+      if (!text) return;
+      var ts = num(d.ts, 0, 9e15, now);
+      if (m.ts[u] && ts - m.ts[u] < COOLDOWN_MS - 150) pts = Math.min(pts, 0);
+      m.ts[u] = Math.max(m.ts[u], ts);
+      m.lines[u]++;
+      // A roast can only land on someone from the other team.
+      var dmg = num(d.roast, 0, ROAST_CAP, 0) | 0, tgt = safeId(d.tgt);
+      var theirFoes = m.foes.indexOf(u) >= 0 ? m.mates : m.foes;
+      if (theirFoes.indexOf(tgt) < 0) dmg = 0;
+      if (grader.state === "ready") grader.embed(text).then(function (e) { if (match === m) (m.embs = m.embs || []).push(e); }).catch(function () {});
+      m.keys[sentenceKey(text)] = 1;
+      m.tot[u] = Math.min(num(d.total, 0, 1e9, m.tot[u]), Math.max(0, m.tot[u] + pts));
+      var tname = dmg ? (tgt === acct.uid ? "you" : m.info[tgt].name) : "";
+      var entry = { text: text, pts: pts, who: nm, roast: dmg, tgt: tname, notes: dmg ? ["roasted " + tname + " −" + fmt(dmg)] : [] };
+      if (isMate) m.mine.push(entry); else m.theirs.push(entry);
+      var freshMine = isMate ? 1 : 0;
+      if (dmg > 0 && tgt === acct.uid) {
+        if (m.phase !== "done" && m.phase !== "waiting") {
+          m.my = Math.max(0, m.my - dmg);
+          m.mine.push({ text: nm + ": “" + text + "”", pts: -dmg, notes: ["you got roasted"], roasted: true });
+          freshMine++;
+          pub(BASE + "/match/" + m.mid + "/" + acct.uid, { type: "hit", total: m.my }, false, 1);
+          toast(nm + " roasted you! −" + fmt(dmg));
+          popup($("youScore"), -dmg);
+          var ys = $("youScore"); ys.classList.remove("shake"); void ys.offsetWidth; ys.classList.add("shake");
+        }
+      } else if (dmg > 0) {
+        m.tot[tgt] = Math.max(0, m.tot[tgt] - dmg);
+        if (tgt === m.mate) toast(nm + " roasted " + m.info[tgt].name + "! −" + fmt(dmg));
+      }
+      renderMatch(freshMine, !isMate);
+    } else if (d.type === "hit") {
+      m.tot[u] = Math.min(num(d.total, 0, 1e9, m.tot[u]), m.tot[u]);
+      renderMatch();
+    } else if (d.type === "final") {
+      m.n[u] = num(d.n, 0, 500, 0) | 0;
+      var missing = Math.max(0, m.n[u] - m.lines[u]);
+      m.tot[u] = Math.min(num(d.total, 0, 1e9, m.tot[u]), m.tot[u] + missing * LINE_MAX);
+      m.fin[u] = m.tot[u];
+      if (d.forfeit) { playerLeft(u, " forfeited"); if (m.phase === "done") return; }
+      if (m.phase === "waiting" && allIn2()) finish(); else renderMatch();
+    }
+  }
+  function countdown(done) {
+    var seq = ["3", "2", "1", "Brag!"], i = 0;
+    showOverlay("count");
+    (function step() {
+      if (!match || match.phase !== "countdown") { hideOverlay(); return; }
+      if (i >= seq.length) { hideOverlay(); done(); return; }
+      var el = $("countNum"); el.textContent = seq[i]; el.classList.remove("go"); void el.offsetWidth; el.classList.add("go");
+      if (i === seq.length - 1) burst(innerWidth / 2, innerHeight / 2, 60);
+      i++; setTimeout(step, 800);
+    })();
+  }
+  function setTimer(frac, label) {
+    $("timerArc").setAttribute("stroke-dashoffset", String(169.6 * (1 - frac)));
+    $("timerTxt").textContent = label;
+  }
+  function tick() {
+    if (!match || match.phase !== "live" || !match.online) return;
+    var left = Math.max(0, match.endsAt - Date.now());
+    setTimer(left / ROUND_MS, String(Math.ceil(left / 1000)));
+    $("timer").classList.toggle("hurry", left <= 10000);
+    if (left <= 0) { endRound(false); return; }
+    match.tickT = setTimeout(tick, 200);
+  }
+  async function submitText(text) {
+    var m = match;
+    if (!m || m.phase !== "live" || m.busy) return false;
+    var now = Date.now();
+    if (now - m.lastSend < COOLDOWN_MS) { toast("Slow down. One brag every 2 seconds."); return false; }
+    var key = sentenceKey(text);
+    if (key.split(" ").length < 2) { toast("Use a full sentence."); return false; }
+    if (m.keys[key]) { toast("Already said. No repeats, so brag about something new."); return false; }
+    var oppName = m.mode === 2 ? m.foes.map(function (u) { return m.info[u].name; }) : m.online ? m.oppInfo.name : null, r;
+    if (grader.state === "ready") {
+      m.busy = true; $("sendBtn").textContent = "Grading\u2026";
+      try { r = await gradeSentence(text, m, oppName); } catch (e) { r = { reject: "The grader hiccuped. Try that again." }; }
+      m.busy = false; $("sendBtn").textContent = "Scan it";
+      if (match !== m || m.phase !== "live") return false;
+      if (r.reject) { toast(r.reject); return false; }
+    } else {
+      r = scoreSentence(text, m.used, Array.isArray(oppName) ? oppName[0] : oppName);
+      r.notes.unshift("quick scanner (AI grader still loading)");
+    }
+    var tgt = null;
+    if (m.mode === 2 && r.roast > 0) {
+      // Roast the rival you named, or else whoever on the enemy team has the most points.
+      var low = r.text.toLowerCase(), alive = m.foes.filter(function (u) { return !m.left[u]; });
+      if (!alive.length) alive = m.foes;
+      tgt = alive.filter(function (u) { return low.indexOf(m.info[u].name.toLowerCase()) >= 0; })[0] ||
+        alive.slice().sort(function (a, b) { return m.tot[b] - m.tot[a]; })[0];
+      r.notes.push("roasted " + m.info[tgt].name + " −" + fmt(r.roast));
+      m.tot[tgt] = Math.max(0, m.tot[tgt] - r.roast);
+    }
+    now = Date.now();
+    m.keys[key] = 1; m.lastSend = now;
+    m.my = Math.max(0, m.my + r.pts);
+    m.mine.push(r);
+    if (m.online) {
+      m.sent = (m.sent || 0) + 1;
+      pub(BASE + "/match/" + m.mid + "/" + acct.uid, { type: "line", text: r.text, pts: r.pts, total: m.my, roast: r.roast, tgt: tgt || undefined, ts: now, n: m.sent }, false, 1);
+    }
+    if (r.roast > 0) { toast("Roasted " + (tgt ? m.info[tgt].name : m.oppInfo.name) + " for −" + fmt(r.roast) + "!"); popup($("oppScore"), -r.roast); }
+    popup($("egoInput"), r.pts);
+    renderMatch(1);
+    return true;
+  }
+  function handleOpp(d) {
+    var m = match, now = Date.now();
+    if (d.type === "line") {
+      var text = String(d.text || "").replace(/\s+/g, " ").slice(0, 200), pts = num(d.pts, -20000, LINE_MAX, 0);
+      if (!text) return;
+      // Pace is judged by the sender's own timestamps, so network lag can't eat a legit line.
+      var ts = num(d.ts, 0, 9e15, now);
+      if (m.oppTs && ts - m.oppTs < COOLDOWN_MS - 150) pts = Math.min(pts, 0);
+      m.oppTs = Math.max(m.oppTs || 0, ts);
+      m.oppLines = (m.oppLines || 0) + 1;
+      var dmg = num(d.roast, 0, ROAST_CAP, 0) | 0;
+      m.theirs.push({ text: text, pts: pts, roast: dmg });
+      if (grader.state === "ready") grader.embed(text).then(function (e) { if (match === m) (m.embs = m.embs || []).push(e); }).catch(function () {});
+      m.keys[sentenceKey(text)] = 1;
+      m.their = Math.min(num(d.total, 0, 1e9, m.their), Math.max(0, m.their + pts));
+      if (dmg > 0 && m.phase !== "done" && m.phase !== "waiting") {
+        m.my = Math.max(0, m.my - dmg);
+        m.mine.push({ text: m.oppInfo.name + ": “" + text + "”", pts: -dmg, notes: ["you got roasted"], roasted: true });
+        pub(BASE + "/match/" + m.mid + "/" + acct.uid, { type: "hit", total: m.my }, false, 1);
+        toast(m.oppInfo.name + " roasted you! −" + fmt(dmg));
+        popup($("youScore"), -dmg);
+        var ys = $("youScore"); ys.classList.remove("shake"); void ys.offsetWidth; ys.classList.add("shake");
+        renderMatch(1, true);
+      } else renderMatch(0, true);
+    } else if (d.type === "hit") {
+      m.their = Math.min(num(d.total, 0, 1e9, m.their), m.their);
+      renderMatch();
+    } else if (d.type === "final") {
+      m.oppN = num(d.n, 0, 500, 0) | 0;
+      var missing = Math.max(0, m.oppN - (m.oppLines || 0));
+      m.their = Math.min(num(d.total, 0, 1e9, m.their), m.their + missing * LINE_MAX); m.oppFinal = m.their;
+      if (d.forfeit && m.phase !== "done") {
+        m.oppForfeit = true; toast(m.oppInfo.name + " forfeited. You win.");
+        if (m.phase === "live" || m.phase === "countdown") { endRound(false); return; }
+      }
+      if (m.phase === "waiting") finish();
+      else renderMatch();
+    }
+  }
+  function renderMatch(freshMine, freshTheirs) {
+    var m = match; if (!m) return;
+    var mineT = m.mode === 2 ? teamTotal(m.mates) : m.my, theirT = m.mode === 2 ? teamTotal(m.foes) : m.their;
+    tweenNum($("youScore"), mineT);
+    if (m.online) {
+      tweenNum($("oppScore"), theirT);
+      var tot = mineT + theirT;
+      $("tugMine").style.width = (tot > 0 ? (mineT / tot) * 100 : 50) + "%";
+    }
+    if (m.mode === 2) {
+      $("youRating").textContent = "You " + fmt(m.my) + " · " + m.info[m.mate].name + " " + fmt(m.tot[m.mate]) + (m.left[m.mate] ? " (left)" : "");
+      $("oppRating").textContent = m.foes.map(function (u) { return m.info[u].name + " " + fmt(m.tot[u]) + (m.left[u] ? " (left)" : ""); }).join(" · ");
+    }
+    $("goalFill").style.width = Math.min(100, (m.my / 120000) * 100) + "%";
+    $("goalTrack").setAttribute("aria-valuenow", String(Math.round(m.my)));
+    if (m.my > GOAL) {
+      $("matchBanner").hidden = false;
+      if (!m.celebrated) { m.celebrated = true; confetti(); }
+    }
+    var log = $("myLog"); log.textContent = "";
+    m.mine.slice().reverse().forEach(function (e, i) {
+      var li = h("li", "entry" + (i < (freshMine || 0) ? " fresh" : "") + (e.roasted ? " roasted" : ""));
+      li.append(entryText(e), h("div", "pts " + (e.pts >= 0 ? "up" : "down"), (e.pts >= 0 ? "+" : "−") + fmt(Math.abs(e.pts))));
+      if (e.notes && e.notes.length) li.append(h("div", "notes", e.notes.join(" · ")));
+      log.append(li);
+    });
+    $("myEmpty").hidden = m.mine.length > 0;
+    if (m.online) {
+      var ol = $("oppLog"); ol.textContent = "";
+      m.theirs.slice().reverse().forEach(function (e, i) {
+        var li = h("li", "entry" + (freshTheirs && i === 0 ? " fresh" : ""));
+        li.append(entryText(e), h("div", "pts " + (e.pts >= 0 ? "up" : "down"), (e.pts >= 0 ? "+" : "−") + fmt(Math.abs(e.pts))));
+        if (e.roast > 0) li.append(h("div", "notes", "roasted " + (e.tgt || "you") + " −" + fmt(e.roast)));
+        ol.append(li);
+      });
+      $("oppEmpty").hidden = m.theirs.length > 0;
+    }
+  }
+  function entryText(e) {
+    var d = h("div", "txt");
+    if (e.who) d.append(h("span", "who", e.who));
+    d.append(e.text);
+    return d;
+  }
+  function endRound(forfeit) {
+    var m = match;
+    if (!m || m.phase === "waiting" || m.phase === "done") return;
+    clearTimeout(m.tickT);
+    $("egoInput").disabled = true; $("sendBtn").disabled = true;
+    if (!m.online) { m.phase = "done"; showResult({ practice: true, my: m.my }); return; }
+    m.phase = "waiting"; m.forfeit = !!forfeit;
+    setTimer(0, "0");
+    pub(BASE + "/match/" + m.mid + "/" + acct.uid, { type: "final", total: m.my, forfeit: !!forfeit, n: m.sent || 0 }, false, 1);
+    if (forfeit || m.oppForfeit || (m.mode === 2 ? allIn2() : m.oppFinal != null)) finish();
+    else { $("waitNote").hidden = false; m.waitT = setTimeout(finish, 6000); }
+  }
+  function finish() {
+    var m = match; if (!m || m.phase === "done") return;
+    m.phase = "done"; clearTimeout(m.waitT);
+    if (client) client.unsubscribe(BASE + "/match/" + m.mid + "/+");
+    if (m.mode === 2) { finish2(m); return; }
+    var result = m.forfeit ? 0 : m.oppForfeit ? 1 : m.my > m.their ? 1 : m.my < m.their ? 0 : 0.5;
+    // Anti-farming. Losses always count; wins and draws only count against a rival who really played.
+    var unrated = null, noContest = false;
+    var early = (m.forfeit || m.oppForfeit) && Date.now() - (m.startedAt || 0) < 60000;
+    var myLines = m.sent || 0, theirLines = Math.max(m.oppLines || 0, m.oppN || 0);
+    if (!m.mine.some(function (e) { return !e.roasted; }) && !m.theirs.length) { unrated = "Nobody bragged, so this match doesn't count."; noContest = true; }
+    else if (result === 1 && early) unrated = "Your rival quit in the first minute, so this win doesn't raise your rating.";
+    else if (result === 1 && theirLines < 3) unrated = "Your rival sent fewer than 3 sentences, so this win doesn't raise your rating.";
+    else if (result === 0.5 && (myLines < 3 || theirLines < 3)) unrated = "Draws only count when both players send at least 3 sentences.";
+    else if (result === 1 && !established(m.oppInfo.id)) unrated = m.oppInfo.name + " is still a new player (under 3 games or a day old), so beating them doesn't raise your rating yet.";
+    var dayAgo = Date.now() - 86400000;
+    var hist = (me.vs[m.oppInfo.id] || []).filter(function (t) { return t > dayAgo; });
+    if (!unrated && hist.length >= SAME_RIVAL_PER_DAY) unrated = "Unrated: you've already played " + m.oppInfo.name + " 3 times today.";
+    var delta = 0;
+    if (!unrated) {
+      var expected = 1 / (1 + Math.pow(10, (m.oppInfo.rating - m.ratingAtStart) / 400));
+      delta = Math.round(kFor(me.games) * (result - expected));
+      me.rating = Math.max(100, me.rating + delta); me.games++;
+      if (result === 1) me.wins++; else if (result === 0) me.losses++; else me.draws++;
+      pendingBest = { mid: m.mid, my: Math.min(m.my, MAX_BEST) };
+      setTimeout(function () { settleBest(null); }, 15000); // no record (host left): use our own count
+      hist.push(Date.now());
+    }
+    if (m.host && !noContest) pub(BASE + "/matches/" + m.mid, { t: Date.now(), a: { id: acct.uid, total: m.my, delta: delta }, b: { id: m.oppInfo.id, total: m.their, delta: 0 } }, true, 1);
+    me.vs[m.oppInfo.id] = hist;
+    saveStats(); pubRanked(); announce();
+    showResult({ result: result, delta: delta, unrated: unrated, my: m.my, their: m.their, opp: m.oppInfo, forfeit: m.forfeit, oppForfeit: m.oppForfeit });
+  }
+  function finish2(m) {
+    var mine = teamTotal(m.mates), theirs = teamTotal(m.foes);
+    var result = m.forfeit ? 0 : m.oppForfeit ? 1 : mine > theirs ? 1 : mine < theirs ? 0 : 0.5;
+    var names = m.foes.map(function (u) { return m.info[u].name; }).join(" & ");
+    // Same anti-farming rules as 1v1, applied to teams.
+    var unrated = null, noContest = false;
+    var myLines = m.sent || 0;
+    var foeLines = m.foes.reduce(function (s, u) { return s + Math.max(m.lines[u], m.n[u] || 0); }, 0);
+    var anyone = myLines > 0 || m.roster.some(function (u) { return u !== acct.uid && (m.lines[u] > 0 || m.n[u] > 0); });
+    var early = (m.forfeit || m.oppForfeit) && Date.now() - (m.startedAt || 0) < 60000;
+    if (!anyone) { unrated = "Nobody bragged, so this match doesn't count."; noContest = true; }
+    else if (result === 1 && early) unrated = "The other team quit in the first minute, so this win doesn't raise your rating.";
+    else if (result === 1 && myLines < 3) unrated = "You sent fewer than 3 sentences, so this win doesn't raise your rating.";
+    else if (result === 1 && foeLines < 4) unrated = "The other team sent fewer than 4 sentences, so this win doesn't raise your rating.";
+    else if (result === 0.5 && (myLines < 3 || foeLines < 4)) unrated = "Draws only count when everyone really plays.";
+    else if (result === 1 && !m.foes.some(established)) unrated = names + " are both new players (under 3 games or a day old), so beating them doesn't raise your rating yet.";
+    var key = "t:" + m.foes.slice().sort().join(","), dayAgo = Date.now() - 86400000;
+    var hist = (me.vs[key] || []).filter(function (t) { return t > dayAgo; });
+    if (!unrated && hist.length >= SAME_RIVAL_PER_DAY) unrated = "Unrated: you've already played " + names + " 3 times today.";
+    var delta = 0;
+    if (!unrated) {
+      var myAvg = (m.ratingAtStart + m.info[m.mate].rating) / 2;
+      var expected = 1 / (1 + Math.pow(10, (teamAvg(m.foes) - myAvg) / 400));
+      delta = Math.round(kFor(me.games) * (result - expected));
+      me.rating = Math.max(100, me.rating + delta); me.games++;
+      if (result === 1) me.wins++; else if (result === 0) me.losses++; else me.draws++;
+      pendingBest = { mid: m.mid, my: Math.min(m.my, MAX_BEST) };
+      setTimeout(function () { settleBest(null); }, 15000);
+      hist.push(Date.now());
+    }
+    me.vs[key] = hist;
+    // The first player still in the match posts the official record for everyone.
+    var poster = m.roster.filter(function (u) { return u === acct.uid ? !m.forfeit : !m.left[u]; })[0];
+    if (poster === acct.uid && !noContest) {
+      var side = function (ids) { return ids.map(function (u) { return { id: u, total: u === acct.uid ? m.my : m.tot[u] }; }); };
+      pub(BASE + "/matches/" + m.mid, { t: Date.now(), v: 2, ta: side(m.ta), tb: side(m.tb) }, true, 1);
+    }
+    saveStats(); pubRanked(); announce();
+    showResult({ team: true, result: result, delta: delta, unrated: unrated, my: mine, their: theirs, me: m.my, names: names, mateName: m.info[m.mate].name, forfeit: m.forfeit, oppForfeit: m.oppForfeit });
+  }
+  function showResult(r) {
+    hideOverlay();
+    var v = $("verdict");
+    v.classList.toggle("lose", !r.practice && !r.unrated && r.result === 0);
+    $("vYou").textContent = fmt(r.my);
+    $("vYouLbl").textContent = acct ? acct.name : "You";
+    $("vOppBox").hidden = !!r.practice;
+    $("vBanner").hidden = (r.team ? r.me : r.my) <= GOAL;
+    if (r.practice) {
+      $("vWord").textContent = "Practice over";
+      $("vSub").textContent = "Practice doesn't change your rating. Take that ego into a ranked match.";
+      $("vDelta").textContent = ""; $("vDelta").className = "delta";
+    } else {
+      $("vOpp").textContent = fmt(r.their); $("vOppLbl").textContent = r.team ? r.names : r.opp.name;
+      $("vWord").textContent = r.unrated && !r.my && !r.their ? "No contest" : r.result === 1 ? "Victory" : r.result === 0 ? "Defeat" : "Draw";
+      if (!r.team) $("vSub").textContent = r.forfeit ? "You forfeited." : r.oppForfeit ? r.opp.name + " left early, so the win is yours." : r.result === 1 ? "Your ego outshone " + r.opp.name + "'s." : r.result === 0 ? r.opp.name + " bragged harder this time." : "Two equally enormous egos.";
+      if (r.team) {
+        $("vYouLbl").textContent = "You & " + r.mateName;
+        $("vSub").textContent = r.forfeit ? "You forfeited." : r.oppForfeit ? r.names + " left, so the win is yours." :
+          (r.result === 1 ? "Your team out-bragged " + r.names + "." : r.result === 0 ? r.names + " bragged harder this time." : "Dead even.") + " You scored " + fmt(r.me) + ".";
+      }
+      if (r.unrated) { $("vDelta").textContent = r.unrated; $("vDelta").className = "delta"; }
+      else {
+        $("vDelta").textContent = "Rating " + fmt(me.rating) + " (" + (r.delta >= 0 ? "+" : "−") + Math.abs(r.delta) + ")";
+        $("vDelta").className = "delta " + (r.delta >= 0 ? "up" : "down");
+      }
+    }
+    $("againBtn").textContent = r.practice ? "Find ranked match" : "Find another match";
+    showScreen("result"); renderMe();
+    if (!r.practice && !r.unrated && r.result === 1) confetti();
+    match = null;
+  }
+
+  /* ---------- Lobby rendering ---------- */
+  var authMode = "in";
+  function setAuthMode(mode) {
+    authMode = mode;
+    $("tabIn").setAttribute("aria-selected", String(mode === "in"));
+    $("tabUp").setAttribute("aria-selected", String(mode === "up"));
+    $("pw2Field").hidden = mode !== "up";
+    $("authPw").setAttribute("autocomplete", mode === "up" ? "new-password" : "current-password");
+    $("authBtn").textContent = mode === "up" ? "Create account" : "Sign in";
+    $("authHint").textContent = mode === "up" ? "Pick carefully: your username can't be changed, and each device can create one account." : "Ranked matches need an account. Practice works without one.";
+    $("authErr").textContent = "";
+  }
+  function renderAuth() {
+    $("authBox").hidden = !!acct; $("meBox").hidden = !acct;
+    setNet(netState);
+  }
+  function renderMe() {
+    if (!acct) return;
+    $("meName").textContent = acct.name;
+    $("meRating").textContent = fmt(me.rating);
+    $("meRecord").textContent = me.wins + "W · " + me.losses + "L · " + me.draws + "D";
+    $("meBest").textContent = fmt(me.best);
+  }
+  function renderBoard() {
+    var ids = Object.keys(ranked).filter(function (id) { return ranked[id].games > 0 && byUid[id] && !BLOCKED[id]; })
+      .sort(function (a, b) { return ranked[b].rating - ranked[a].rating; }).slice(0, 25);
+    var tb = $("boardBody"); tb.textContent = "";
+    $("boardEmpty").hidden = ids.length > 0;
+    ids.forEach(function (id, i) {
+      var r = ranked[id], mine = acct && id === acct.uid;
+      var tr = h("tr", (mine ? "you " : "") + (i < 3 ? "top" + (i + 1) : ""));
+      tr.append(h("td", "rk", i < 3 ? ["♛1", "♛2", "♛3"][i] : String(i + 1)));
+      var nm = h("td"); nm.append(nameBtn(id)); if (mine) nm.append(h("span", "you-tag", "you"));
+      tr.append(nm, h("td", "r num", fmt(r.rating)), h("td", "r num", r.wins + "–" + r.losses), h("td", "r num hide-sm", fmt(r.best)));
+      tb.append(tr);
+    });
+  }
+  function recIds(r) { return r.v === 2 ? r.ta.concat(r.tb).map(function (x) { return x.id; }) : [r.a.id, r.b.id]; }
+  function involves(r, uid) { return recIds(r).indexOf(uid) >= 0; }
+  function recKnown(r) { return recIds(r).every(function (u) { return !!byUid[u]; }); }
+  function sum2(side) { return side[0].total + side[1].total; }
+  function pairNames(side, cls) { var s = h("span", cls || ""); s.append(nameBtn(side[0].id), " & ", nameBtn(side[1].id)); return s; }
+  function renderFeed() {
+    var list = Object.keys(matches).map(function (k) { return matches[k]; })
+      .filter(recKnown)
+      .sort(function (a, b) { return b.t - a.t; }).slice(0, 12);
+    var ul = $("feed"); ul.textContent = "";
+    $("feedEmpty").hidden = list.length > 0;
+    list.forEach(function (m) {
+      var li = h("li", "fm");
+      if (m.v === 2) {
+        var at = sum2(m.ta), bt = sum2(m.tb), aw2 = at > bt, bw2 = bt > at;
+        var A2 = h("div", "side a" + (aw2 ? " won" : "")); A2.append(pairNames(m.ta, "nm"), h("span", "sc", fmt(at)));
+        var B2 = h("div", "side b" + (bw2 ? " won" : "")); B2.append(pairNames(m.tb, "nm"), h("span", "sc", fmt(bt)));
+        var ws = aw2 ? m.ta : bw2 ? m.tb : null;
+        li.append(A2, h("span", "vs", "vs"), B2, h("div", "meta", "2v2 · " + (ws ? byUid[ws[0].id].name + " & " + byUid[ws[1].id].name + " won" : "Draw") + " · " + ago(m.t)));
+        ul.append(li);
+        return;
+      }
+      var an = byUid[m.a.id].name, bn = byUid[m.b.id].name;
+      var aw = m.a.total > m.b.total, bw = m.b.total > m.a.total;
+      var A = h("div", "side a" + (aw ? " won" : "")); A.append(nameBtn(m.a.id, "nm"), h("span", "sc", fmt(m.a.total)));
+      var B = h("div", "side b" + (bw ? " won" : "")); B.append(nameBtn(m.b.id, "nm"), h("span", "sc", fmt(m.b.total)));
+      var w = aw ? m.a : bw ? m.b : null, wn = aw ? an : bn;
+      var meta = w ? wn + " won · " + ago(m.t) : "Draw · " + ago(m.t);
+      li.append(A, h("span", "vs", "vs"), B, h("div", "meta", meta));
+      ul.append(li);
+    });
+  }
+
+  /* ---------- Player profiles ---------- */
+  function nameBtn(uid, cls) {
+    var b = h("button", "name-btn" + (cls ? " " + cls : ""), byUid[uid] ? byUid[uid].name : "Someone");
+    b.type = "button"; b.dataset.uid = uid; b.title = "View profile";
+    return b;
+  }
+  var profileReturn = null;
+  function openProfile(uid) {
+    var rec = byUid[uid]; if (!rec) return;
+    var r = ranked[uid] || (acct && uid === acct.uid ? me : null) || freshStats();
+    $("pName").textContent = rec.name + (acct && uid === acct.uid ? " (you)" : "");
+    $("pSince").textContent = rec.created ? "Joined " + new Date(rec.created).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "";
+    $("pRating").textContent = fmt(r.rating);
+    $("pRecord").textContent = r.wins + "W · " + r.losses + "L · " + r.draws + "D";
+    $("pRate").textContent = r.games ? Math.round((r.wins / r.games) * 100) + "%" : "–";
+    $("pBest").textContent = fmt(r.best);
+    var on = online[uid] && Date.now() - online[uid].t < 150000;
+    $("pStatus").textContent = inMatchWith(uid) ? "In a match" : on ? "Online" : "Offline";
+    var list = Object.keys(matches).map(function (k) { return matches[k]; })
+      .filter(function (m) { return involves(m, uid) && recKnown(m); })
+      .sort(function (a, b) { return b.t - a.t; }).slice(0, 8);
+    var ul = $("pMatches"); ul.textContent = "";
+    list.forEach(function (m) {
+      if (m.v === 2) {
+        var inA = m.ta.some(function (x) { return x.id === uid; }), ms = inA ? m.ta : m.tb, os = inA ? m.tb : m.ta;
+        var st = sum2(ms), ot = sum2(os), rs = st > ot ? "w" : st < ot ? "l" : "d";
+        var li2 = h("li"), left2 = h("span");
+        left2.append("2v2 with ", nameBtn(ms[0].id === uid ? ms[1].id : ms[0].id), " vs ", pairNames(os));
+        li2.append(left2, h("span", "res " + rs, (rs === "w" ? "Won " : rs === "l" ? "Lost " : "Draw ") + fmt(st) + "–" + fmt(ot) + " · " + ago(m.t)));
+        ul.append(li2);
+        return;
+      }
+      var self = m.a.id === uid ? m.a : m.b, other = m.a.id === uid ? m.b : m.a;
+      var res = self.total > other.total ? "w" : self.total < other.total ? "l" : "d";
+      var li = h("li");
+      var left = h("span"); left.append("vs ", nameBtn(other.id));
+      li.append(left, h("span", "res " + res, (res === "w" ? "Won " : res === "l" ? "Lost " : "Draw ") + fmt(self.total) + "–" + fmt(other.total) + " · " + ago(m.t)));
+      ul.append(li);
+    });
+    $("pNoMatches").hidden = list.length > 0;
+    if (MOD_UIDS[uid]) $("pName").append(h("span", "mod-tag", "MOD"));
+    profileUid = uid;
+    var canMod = !!acct && !!MOD_UIDS[acct.uid] && uid !== acct.uid && !MOD_UIDS[uid];
+    $("modBox").hidden = !canMod;
+    if (canMod) {
+      $("modKeyRow").hidden = !!lsGet(MODKEY);
+      $("banBtn").textContent = "Ban " + rec.name; $("banBtn").classList.remove("armed"); banArm = 0;
+      var di = devInfo[uid], same = [], similar = [];
+      if (di) Object.keys(devInfo).forEach(function (u) {
+        var o = devInfo[u]; if (u === uid || !byUid[u]) return;
+        if ((di.dv && o.dv === di.dv) || (di.fp && o.fp === di.fp)) same.push(byUid[u].name);
+        else if (di.fm && o.fm === di.fm) similar.push(byUid[u].name);
+      });
+      $("altInfo").textContent = same.length ? "\u26A0 Same device as: " + same.join(", ") + ". Likely an alt account." :
+        similar.length ? "Similar computer and time zone as: " + similar.join(", ") + ". Could be an alt, or just the same kind of laptop." :
+        "No other accounts seen on this player's device.";
+      $("modMsg").textContent = "Banning deletes their account, rating and match history. They can still make a new account.";
+    }
+    if ($("profileOv").hidden) profileReturn = document.activeElement;
+    $("profileOv").hidden = false;
+    $("pClose").focus();
+  }
+  function closeProfile() {
+    $("profileOv").hidden = true;
+    if (profileReturn && profileReturn.focus) profileReturn.focus();
+    profileReturn = null;
+  }
+  document.addEventListener("click", function (ev) {
+    var b = ev.target.closest && ev.target.closest("[data-uid]");
+    if (b) { openProfile(b.dataset.uid); return; }
+    if (ev.target === $("profileOv")) closeProfile();
+  });
+  $("pClose").addEventListener("click", closeProfile);
+
+  /* ---------- Moderation (signed bans) ---------- */
+  var MODKEY = "uec-modkey" + SFX, profileUid = null, banArm = 0, modPubKey = null;
+  function b64urlBytes(s) { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; var b = atob(s), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
+  function banMsg(uid, t) { return new TextEncoder().encode("ban|" + uid + "|" + t); }
+  async function verifyBan(uid, d) {
+    try {
+      var t = num(d.t, 0, 9e15, 0), sig = String(d.sig || "");
+      if (!t || !/^[0-9a-f]{128}$/.test(sig)) return false;
+      if (!modPubKey) modPubKey = crypto.subtle.importKey("jwk", MOD_PUB, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+      return await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, await modPubKey, bytesOf(sig), banMsg(uid, t));
+    } catch (e) { return false; }
+  }
+  async function loadModKey(raw) {
+    var jwk = JSON.parse(atob(String(raw).trim()));
+    if (jwk.x !== MOD_PUB.x || jwk.y !== MOD_PUB.y) throw new Error("wrong key");
+    return crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  }
+  function applyBan(uid) {
+    if (MOD_UIDS[uid]) return;
+    var first = !BLOCKED[uid];
+    BLOCKED[uid] = 1;
+    var rec = byUid[uid];
+    if (rec) { unpin(rec.name.toLowerCase()); delete accounts[rec.name.toLowerCase()]; delete byUid[uid]; }
+    delete ranked[uid]; delete rawRanked[uid]; delete online[uid]; delete queue[uid]; delete queue2[uid];
+    Object.keys(matches).forEach(function (k) { if (involves(matches[k], uid)) delete matches[k]; });
+    if (match && match.mode === 2) { if (match.roster.indexOf(uid) >= 0) playerLeft(uid, " was banned"); }
+    else if (match && match.online && match.oppInfo.id === uid && (match.phase === "live" || match.phase === "countdown")) {
+      match.oppForfeit = true; toast(match.oppInfo.name + " was banned. You win by forfeit."); endRound(false);
+    }
+    if (acct && acct.uid === uid) {
+      lsSet(MADE, null); lsSet(statsKey(uid), null);
+      signOut("Your account was banned by a moderator. You can create a new account.");
+    }
+    if (profileUid === uid && !$("profileOv").hidden) closeProfile();
+    if (first) { renderBoard(); renderFeed(); setNet(netState); }
+  }
+  async function banPlayer(uid) {
+    var rec = byUid[uid]; if (!rec || !acct || !MOD_UIDS[acct.uid]) return;
+    var raw = lsGet(MODKEY) || $("modKeyIn").value;
+    if (!raw) throw "Enter your mod key first.";
+    var key;
+    try { key = await loadModKey(raw); } catch (e) { throw "That mod key isn't valid."; }
+    lsSet(MODKEY, raw); $("modKeyIn").value = "";
+    if (!connected) throw "Can't reach the game server. Try again in a moment.";
+    var t = Date.now();
+    var sig = hexOf(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, banMsg(uid, t)));
+    pub(BASE + "/ban/" + uid, { uid: uid, t: t, sig: sig }, true, 1);
+    // Delete the account and everything tied to it.
+    pub(BASE + "/acct/" + rec.name.toLowerCase(), null, true, 1);
+    ["ranked", "online", "queue", "queue2", "session"].forEach(function (k) { pub(BASE + "/" + k + "/" + uid, null, true, 1); });
+    Object.keys(matches).forEach(function (k) { if (involves(matches[k], uid)) pub(BASE + "/matches/" + k, null, true, 1); });
+    var name = rec.name;
+    applyBan(uid);
+    toast("Banned " + name + ". Their account and history are deleted.");
+  }
+  $("banBtn").addEventListener("click", async function () {
+    var uid = profileUid; if (!uid || !byUid[uid]) return;
+    if (Date.now() - banArm > 4000) {
+      banArm = Date.now(); $("banBtn").classList.add("armed");
+      $("banBtn").textContent = "Tap again to ban " + byUid[uid].name;
+      return;
+    }
+    banArm = 0; $("banBtn").disabled = true;
+    try { await banPlayer(uid); }
+    catch (e) { $("modMsg").textContent = typeof e === "string" ? e : "The ban didn't go through. Try again."; $("banBtn").classList.remove("armed"); $("banBtn").textContent = "Ban " + (byUid[uid] ? byUid[uid].name : "player"); }
+    $("banBtn").disabled = false;
+  });
+  document.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && !$("profileOv").hidden) closeProfile(); });
+
+  /* ---------- Events ---------- */
+  $("tabIn").addEventListener("click", function () { setAuthMode("in"); });
+  $("tabUp").addEventListener("click", function () { setAuthMode("up"); });
+  var authBusy = false;
+  $("authForm").addEventListener("submit", async function (ev) {
+    ev.preventDefault();
+    if (authBusy) return;
+    authBusy = true; $("authBtn").disabled = true; $("authErr").textContent = "";
+    var label = $("authBtn").textContent; $("authBtn").textContent = authMode === "up" ? "Creating…" : "Signing in…";
+    try {
+      var name = $("authName").value.trim(), pw = $("authPw").value;
+      if (authMode === "up") await register(name, pw, $("authPw2").value);
+      else await login(name, pw);
+      $("authPw").value = ""; $("authPw2").value = "";
+      toast("Signed in as " + acct.name + ".");
+    } catch (e) {
+      $("authErr").textContent = typeof e === "string" ? e : "Something went wrong. Try again.";
+    }
+    authBusy = false; $("authBtn").disabled = false; $("authBtn").textContent = label;
+  });
+  $("signOutBtn").addEventListener("click", function () { signOut("Signed out."); });
+  $("findBtn").addEventListener("click", function () { findMatch(1); });
+  $("find2Btn").addEventListener("click", function () { findMatch(2); });
+  $("practiceBtn").addEventListener("click", function () { startMatch({ online: false }); });
+  $("cancelSearch").addEventListener("click", stopSearch);
+  $("composeForm").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var v = $("egoInput").value;
+    if (!v.trim()) return;
+    submitText(v).then(function (ok) { if (ok && $("egoInput").value === v) $("egoInput").value = ""; });
+  });
+  $("egoInput").addEventListener("keydown", function (ev) {
+    if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); $("composeForm").requestSubmit(); }
+  });
+  $("egoInput").addEventListener("paste", function (ev) { ev.preventDefault(); toast("Type your brags. Pasting is off."); });
+  var leaveArm = 0;
+  $("leaveBtn").addEventListener("click", function () {
+    if (!match) return;
+    if (!match.online) { endRound(false); return; }
+    if (Date.now() - leaveArm < 3000) { endRound(true); return; }
+    leaveArm = Date.now(); $("leaveBtn").textContent = "Tap again to forfeit";
+    setTimeout(function () { if (match && match.online) $("leaveBtn").textContent = "Forfeit"; }, 3000);
+  });
+  $("againBtn").addEventListener("click", function () { findMatch(lastMode); });
+  $("lobbyBtn").addEventListener("click", function () { showScreen("lobby"); });
+  setInterval(function () { if (synced) renderFeed(); }, 60000);
+
+  // Restore a saved sign-in (this also takes over the session from any other device).
+  setAuthMode("in");
+  var saved = lsGet(LKEY);
+  if (saved && saved.uid && !BLOCKED[saved.uid]) {
+    acct = { uid: safeId(saved.uid), name: cleanName(saved.name), lower: cleanName(saved.name).toLowerCase() };
+    noteSeen(acct.uid);
+    var pinned = pins[acct.lower];
+    if (!lsGet(OWN) && pinned && pinned.uid === acct.uid) lsSet(OWN, pinned);
+    me = lsGet(statsKey(acct.uid)) || freshStats(); if (!me.vs) me.vs = {};
+    sid = rid(); sessionT = Date.now();
+    whenSynced().then(function () {
+      if (!acct) return;
+      var rec = accounts[acct.lower];
+      if (!rec || rec.uid !== acct.uid) { signOut("Your saved sign-in is no longer valid. Please sign in again."); return; }
+      var remote = rawRanked[acct.uid];
+      if (remote && remote.games > me.games) { me = Object.assign(freshStats(), remote, { vs: me.vs }); saveStats(); }
+      applyCorrections();
+      renderMe();
+    });
+  }
+  renderAuth(); renderMe(); renderBoard(); renderFeed(); setNet("connecting");
+  loadGrader();
+  connect();
+})();
+</script>
+</body>
+</html>

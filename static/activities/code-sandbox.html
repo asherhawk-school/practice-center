@@ -1,0 +1,1679 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Code Sandbox · Practice Center</title>
+<link rel="icon" type="image/png" href="../img/favicon.png">
+<script>
+  // Inside a course block (#key=…) the page drops its own header and footer:
+  // the block already has a title, so only the editor and terminal show.
+  if (new URLSearchParams(location.hash.slice(1)).get("key")) document.documentElement.classList.add("embed");
+  // Pick the programs page before first paint, so the empty editor never flashes while the editor
+  // bundle (~600 KB) loads. An editor link (#/p/<id>) keeps the editor layout.
+  else if (!location.hash.startsWith("#/p/")) document.documentElement.classList.add("on-pg");
+</script>
+<style>
+/* Standalone page inside the Activities iframe and the course sandbox block. It owns its
+   styles and follows the dashboard's light/dark choice from localStorage, like the Study Room.
+   Blend look: plain page, hairline rules, 5px corners, crest red as the only accent, no glow. */
+:root{
+  --bg:#15171A; --panel:#1D2024; --panel-2:#24282D; --term:#181A1E;
+  --line:#2B2F35; --line-2:#3A3F47; --fg:#E7E9EC; --muted:#9AA2AC; --dim:#7D8691;
+  --accent:#d71f2b; --accent-text:#ff6b72; --accent-ink:#fff;
+  --ok:#3ecf8e; --warn:#f2c14e; --bad:#ff5d6c;
+  --f-body:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,Roboto,"Helvetica Neue",Arial,sans-serif;
+  --f-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+@media (prefers-color-scheme: light){ :root:not([data-theme="dark"]){
+  --bg:#FFFFFF; --panel:#FFFFFF; --panel-2:#F3F4F6; --term:#F6F7F8;
+  --line:#E4E6E9; --line-2:#C9CDD3; --fg:#1C2024; --muted:#5F6873; --dim:#6E7781;
+  --accent:#c8141f; --accent-text:#a3101a; --accent-ink:#fff;
+  --ok:#056a41; --warn:#7c5704; --bad:#a51a32;
+  color-scheme:light;
+}}
+:root[data-theme="light"]{
+  --bg:#FFFFFF; --panel:#FFFFFF; --panel-2:#F3F4F6; --term:#F6F7F8;
+  --line:#E4E6E9; --line-2:#C9CDD3; --fg:#1C2024; --muted:#5F6873; --dim:#6E7781;
+  --accent:#c8141f; --accent-text:#a3101a; --accent-ink:#fff;
+  --ok:#056a41; --warn:#7c5704; --bad:#a51a32;
+  color-scheme:light;
+}
+:root[data-theme="dark"]{ color-scheme:dark; }
+
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0; color:var(--fg); background:var(--bg);
+  font:14px/1.5 var(--f-body); -webkit-font-smoothing:antialiased;
+  display:flex; flex-direction:column; overflow:hidden;
+}
+button{font:inherit; color:inherit}
+[hidden]{display:none !important}
+
+.grow{flex:1}
+.btn.sm{height:26px;padding:0 9px;font-size:12.5px}
+.btn.icon{width:28px;padding:0}
+.btn.sm.icon{width:26px}
+.inp{height:36px;border:1px solid var(--line-2);border-radius:5px;background:var(--bg);color:var(--fg);padding:0 10px;
+  font:14px/1.4 var(--f-body);min-width:0}
+select.inp{appearance:none;-webkit-appearance:none;padding-right:34px;cursor:pointer;
+  background:var(--bg) no-repeat right 12px center/12px 12px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%239AA2AC' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.inp:focus-visible,.cs-lang:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.chip{font:600 11px/1 var(--f-body);padding:3px 6px;border-radius:4px;border:1px solid var(--line-2);color:var(--muted);
+  white-space:nowrap;flex:none}
+.cs-tbl .chip,.cs-side-item .chip,.cs-lang .chip{min-width:42px;text-align:center}
+.chip.py{--c:#6aa9ff} .chip.js{--c:#e5c84a} .chip.java{--c:#ff8f70}
+.chip.py,.chip.js,.chip.java{color:var(--c);border-color:color-mix(in srgb,var(--c) 45%,transparent)}
+:root[data-theme="light"] .chip.py{--c:#1d5fb8} :root[data-theme="light"] .chip.js{--c:#7a6200} :root[data-theme="light"] .chip.java{--c:#b3341a}
+@media (prefers-color-scheme: light){ :root:not([data-theme="dark"]) .chip.py{--c:#1d5fb8}
+  :root:not([data-theme="dark"]) .chip.js{--c:#7a6200} :root:not([data-theme="dark"]) .chip.java{--c:#b3341a}}
+
+/* ---------- programs page (#/) ---------- */
+.on-pg body{overflow-y:auto}
+.on-pg #edView,.on-pg .foot,:root:not(.on-pg) #pgView{display:none}
+.cs-pg{width:100%;max-width:1100px;margin:0 auto;padding:20px 16px 28px}
+.cs-pg-h h1{font:600 20px/1.2 var(--f-body);letter-spacing:-.01em;margin:0}
+.cs-pg-h .sub{color:var(--muted);font-size:13px;margin:3px 0 16px}
+.cs-box{border:1px solid var(--line);border-radius:5px;background:var(--panel);margin-bottom:14px}
+.cs-box-h{display:flex;align-items:center;gap:8px;padding:0 14px;height:48px;border-bottom:1px solid var(--line)}
+.cs-box-h b{font:600 15px/1.3 var(--f-body)}
+.cnt{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.cs-box-b{padding:14px}
+.cs-box.closed .cs-box-h{border-bottom:0}
+.cs-box.closed .cs-box-b{display:none}
+.lbl{display:block;font:500 12.5px/1.4 var(--f-body);color:var(--muted);margin:0 0 6px}
+.cs-create{display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr) auto;gap:14px;align-items:end}
+.cs-field .inp{width:100%}
+.cs-langs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.cs-lang{display:flex;align-items:center;gap:8px;min-width:0;height:36px;border:1px solid var(--line);border-radius:5px;padding:0 10px;
+  background:var(--bg);cursor:pointer;font:600 13.5px/1.3 var(--f-body);text-align:left}
+.cs-lang:hover{border-color:var(--line-2)}
+.cs-lang[aria-checked="true"]{border-color:var(--fg)}
+.btn.cs-create-btn{height:36px;padding:0 14px}
+.cs-note{margin:0;color:var(--muted);font-size:13px}
+.cs-tools{display:flex;gap:8px;margin-bottom:6px}
+.cs-tools .inp:first-child{flex:1}
+.cs-tbl{width:100%;border-collapse:collapse;font-size:13.5px}
+.cs-tbl th{font:500 12.5px/1.3 var(--f-body);color:var(--muted);text-align:left;padding:0;border-bottom:1px solid var(--line)}
+.cs-tbl th button{all:unset;box-sizing:border-box;display:block;width:100%;padding:8px 10px;cursor:pointer;white-space:nowrap}
+.cs-tbl th button:hover{color:var(--fg)}
+.cs-tbl th button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.cs-tbl td{padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.cs-tbl tr:last-child td{border-bottom:0}
+.cs-tbl tbody tr{cursor:pointer}
+.cs-tbl tbody tr:hover td{background:var(--panel-2)}
+.cs-tbl .nm{display:flex;align-items:center;gap:8px;font-weight:500;white-space:normal}
+.cs-tbl .nm a{color:inherit;text-decoration:none;overflow-wrap:anywhere}
+.cs-tbl .nm a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.cs-tbl .dt{color:var(--muted);font-variant-numeric:tabular-nums}
+.cs-tbl .act{width:1%;text-align:right;padding-right:0}
+.cs-tbl .act .btn + .btn{margin-left:6px}
+.cs-empty{color:var(--muted);font-size:13px;margin:6px 2px}
+.cs-pager{display:flex;justify-content:flex-end;align-items:center;gap:6px;padding-top:12px;color:var(--muted);font-size:12.5px}
+.cs-pager:empty{display:none}
+.cs-menu{position:fixed;z-index:30;min-width:150px;border:1px solid var(--line);border-radius:5px;background:var(--panel);
+  padding:4px;display:flex;flex-direction:column}
+.cs-menu button{all:unset;padding:6px 10px;border-radius:4px;font-size:13px;cursor:pointer}
+.cs-menu button:hover,.cs-menu button:focus-visible{background:var(--panel-2)}
+.cs-menu .bad{color:var(--bad)}
+.cs-dlg{border:1px solid var(--line);border-radius:5px;background:var(--panel);color:var(--fg);padding:16px;
+  width:min(420px,calc(100vw - 32px))}
+.cs-dlg::backdrop{background:rgb(0 0 0 / .45)}
+.cs-dlg h2{font:600 16px/1.3 var(--f-body);margin:0 0 6px}
+.cs-dlg p{margin:0 0 12px;color:var(--muted);font-size:13.5px}
+.cs-dlg .inp{width:100%;margin-bottom:12px}
+.cs-dlg-row{display:flex;justify-content:flex-end;gap:8px}
+.cs-err{color:var(--bad);font-size:13px;margin:0}
+.cs-create-err{grid-column:1 / -1}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* ---------- editor view (#/p/<id>) ---------- */
+.cs-ed{flex:1;min-height:0;display:flex;flex-direction:column}
+.cs-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 16px;min-height:52px;flex:none}
+.cs-back{color:var(--muted);font-size:13px;text-decoration:none;white-space:nowrap}
+.cs-back:hover{color:var(--fg)}
+.cs-back:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.cs-name{all:unset;font:600 15px/1.3 var(--f-body);cursor:text;border-bottom:1px dashed var(--line-2);min-width:0;
+  max-width:min(420px,50vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cs-name:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.cs-name-in{height:30px;font-weight:600;padding:0 8px;width:min(320px,50vw)}
+#saveStatus.err{color:var(--warn)}
+.cs-notice{margin:0 16px 10px;padding:8px 12px;border:1px solid var(--line);border-radius:5px;background:var(--panel);
+  color:var(--muted);font-size:13px;flex:none}
+.cs-side-q{flex:none;margin:8px 6px 4px;height:32px;font-size:13px}
+.cs-side-list{flex:1;min-height:0;overflow:auto;padding:0 6px 8px;display:flex;flex-direction:column;gap:2px}
+.cs-side-sec{font:500 11.5px/1.3 var(--f-body);color:var(--dim);padding:8px 8px 4px}
+.cs-side-list .cs-empty{margin:6px 8px}
+.cs-side-item{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:8px;height:32px;padding:0 8px;border-radius:5px;
+  font-size:13px;cursor:pointer;min-width:0}
+.cs-side-item .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cs-side-item:hover{background:var(--panel-2)}
+.cs-side-item[aria-current="true"]{background:var(--panel-2);font-weight:600}
+.cs-side-item:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.cs-side-foot{border-top:1px solid var(--line);padding:8px 14px;font-size:12px;color:var(--muted);flex:none}
+.cs-side-foot:empty{display:none}
+
+/* ---------- workspace: editor and terminal side by side ---------- */
+.workspace{flex:1;min-height:0;display:grid;
+  grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:12px;padding:0 16px 16px}
+.workspace.side-on{grid-template-columns:210px minmax(0,1.15fr) minmax(0,1fr)}
+.workspace:not(.side-on) .cs-side{display:none}
+.pane{display:flex;flex-direction:column;min-height:0;min-width:0;
+  border:1px solid var(--line);border-radius:5px;background:var(--panel);overflow:hidden}
+.pane-h{display:flex;align-items:center;gap:8px;padding:0 8px 0 14px;height:44px;
+  border-bottom:1px solid var(--line);flex:none}
+.fname{font:600 13px/1 var(--f-body);color:var(--fg)}
+.pane-h .grow{flex:1}
+.meta{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.meta.ok{color:var(--ok)} .meta.bad{color:var(--bad)} .meta.warn{color:var(--warn)}
+
+/* buttons: outlined by default, Run is the one filled button */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:28px;
+  border:1px solid var(--line-2);border-radius:5px;padding:0 10px;font:500 13px/1 var(--f-body);
+  cursor:pointer;background:transparent;color:var(--fg);white-space:nowrap;transition:background-color .1s,border-color .1s}
+.btn:hover{background:var(--panel-2)}
+.btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.btn[disabled]{opacity:.55;cursor:not-allowed}
+#run,.btn.run{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+#run:hover,.btn.run:hover{background:color-mix(in srgb,var(--accent) 86%,#000)}
+.btn.stop{color:var(--bad);border-color:var(--bad)}
+.btn.stop:hover{background:color-mix(in srgb,var(--bad) 10%,transparent)}
+.btn.stop .sq{display:none}
+.btn .tri{display:none}
+
+/* ---------- editor ---------- */
+.editor-wrap{flex:1;min-height:0;position:relative}
+.editor-wrap .cm-editor{position:absolute;inset:0}
+/* Java project files: a narrow list left of the code. Hidden until a second file exists. */
+.cs-ed-body{flex:1;min-height:0;display:flex}
+.cs-ed-files{width:150px;flex:none;display:flex;flex-direction:column;border-right:1px solid var(--line);background:var(--panel)}
+.cs-files-h{display:flex;align-items:center;gap:4px;height:32px;padding:0 4px 0 10px;border-bottom:1px solid var(--line);
+  font:600 11.5px/1 var(--f-body);color:var(--muted)}
+.cs-files-list{flex:1;min-height:0;overflow:auto;padding:4px;display:flex;flex-direction:column;gap:2px}
+.cs-file{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:6px;height:30px;padding:0 6px;border-radius:4px;
+  font-size:12.5px;cursor:pointer;min-width:0}
+.cs-file .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cs-file[aria-current="true"]{background:var(--panel-2);font-weight:600}
+.cs-file:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.cs-file .go{color:var(--ok);font-size:10px;width:10px;flex:none}
+.cs-file .fx{margin-left:auto;display:none;gap:2px}
+.cs-file:hover .fx,.cs-file:focus-within .fx{display:flex}
+@media (max-width:900px){
+  .cs-ed-pane{position:relative}
+  .cs-ed-files{position:absolute;z-index:10;left:0;top:0;bottom:0;width:min(220px,70%);
+    box-shadow:0 10px 30px rgb(0 0 0 / .35)}
+}
+/* Syntax colours carry meaning (keyword, string, number…), so they stay; the CodeMirror theme in the
+   script reads these variables, so a theme switch needs no editor reconfigure. */
+:root{--hl-k:#ff8f70;--hl-def:#8fc9ff;--hl-var2:#b6d7ff;--hl-type:#69e0c4;--hl-str:#a8e6a1;--hl-num:#f7c86b;
+  --hl-op:#c8b4ff;--hl-atom:#f0a6ff;--hl-meta:#9aa8ff}
+:root[data-theme="light"]{--hl-k:#b3341a;--hl-def:#0b5cad;--hl-var2:#0b5cad;--hl-type:#056a55;--hl-str:#2c6e22;
+  --hl-num:#8a5300;--hl-op:#6a3fb5;--hl-atom:#8c2e9c;--hl-meta:#3b4cb8}
+@media (prefers-color-scheme: light){ :root:not([data-theme="dark"]){--hl-k:#b3341a;--hl-def:#0b5cad;--hl-var2:#0b5cad;
+  --hl-type:#056a55;--hl-str:#2c6e22;--hl-num:#8a5300;--hl-op:#6a3fb5;--hl-atom:#8c2e9c;--hl-meta:#3b4cb8}}
+
+/* ---------- terminal ---------- */
+.term-h .run{flex:none}
+.out{flex:1;min-height:0;margin:0;padding:12px 14px;overflow:auto;white-space:pre-wrap;word-break:break-word;
+  font:13px/1.6 var(--f-mono);color:var(--fg);background:var(--term);
+  font-variant-ligatures:none;tab-size:4}
+.out .dim{color:var(--muted);font-family:var(--f-body)}
+.out .err{color:var(--bad);white-space:pre-wrap}
+.out .warn{color:var(--warn);white-space:pre-wrap}
+.out .ok{color:var(--ok)}
+.out .errbar{color:var(--bad);border-top:1px solid var(--line);
+  margin-top:10px;padding-top:8px;display:block;font:600 12.5px/1.4 var(--f-body)}
+.out .cmd{color:var(--muted);display:block;margin-bottom:8px;font-size:12px}
+.out .cmd b{color:var(--muted);font-weight:600}
+.out .echo{color:var(--muted)}
+.term-in{display:flex;align-items:center;gap:8px;flex:none;padding:8px 14px;border-top:1px solid var(--line);background:var(--term)}
+.term-in .prompt{color:var(--muted);font:600 13px/1 var(--f-mono)}
+.term-in input{flex:1;min-width:0;border:0;outline:none;background:transparent;color:var(--fg);
+  font:13px/1.5 var(--f-mono);caret-color:var(--fg)}
+.term-in input::placeholder{color:var(--dim);font-family:var(--f-body)}
+
+/* ---------- footer ---------- */
+.foot{flex:none;display:flex;justify-content:center;padding:0 16px 10px;font-size:12px;color:var(--muted)}
+.foot a{color:var(--muted);text-decoration:underline;text-decoration-color:var(--line-2);text-underline-offset:2px}
+.foot a:hover{color:var(--fg)}
+
+/* ---------- running indicators: plain, no spinner ---------- */
+.spin{display:none}
+.caret{display:inline-block;width:7px;height:14px;background:var(--muted);vertical-align:-2px;animation:blink 1.1s step-end infinite}
+@keyframes blink{0%,49%{opacity:1}50%,100%{opacity:0}}
+
+/* ---------- inside a course block ----------
+   The block supplies the frame and the title, so the page fills it edge to edge:
+   no header or footer, panes square against the block's border, one hairline between them. */
+.embed .cs-bar,.embed .cs-notice,.embed .cs-side,.embed .foot{display:none}
+.embed body{background:var(--panel)}
+.embed .workspace{padding:0;gap:0}
+.embed .pane{border:0;border-radius:0}
+.embed .pane + .pane{border-left:1px solid var(--line)}
+
+/* ---------- narrow screens: editor over terminal ---------- */
+@media (max-width:900px){
+  body{overflow-y:auto;overflow-x:hidden}
+  .workspace{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(300px,46dvh) minmax(280px,42dvh);
+    flex:none;height:auto}
+  .pane{min-height:0}
+  .workspace{padding:0 10px 10px;gap:10px}
+  .cs-bar{padding:10px 10px}
+  .cs-notice{margin:0 10px 10px}
+  /* the programs list opens over the editor instead of squeezing it */
+  .workspace.side-on{grid-template-columns:minmax(0,1fr)}
+  .workspace.side-on .cs-side{position:fixed;z-index:20;left:8px;top:8px;bottom:8px;width:min(300px,calc(100vw - 16px));
+    box-shadow:0 10px 40px rgb(0 0 0 / .35)}
+  .cs-create{grid-template-columns:minmax(0,1fr)}
+  .cs-create-btn{justify-self:start}
+  /* a course block keeps the two panes side by side until it is really narrow */
+  .embed body{overflow:hidden}
+  .embed .workspace{padding:0;gap:0;flex:1;height:auto;
+    grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-rows:none}
+}
+@media (max-width:560px){
+  .editor-note{display:none}
+  .cs-tbl .c-lang,.cs-tbl .c-created{display:none}
+  .cs-langs{grid-template-columns:minmax(0,1fr)}
+  .cs-pg{padding:16px 12px 24px}
+  .cs-box-h,.cs-box-b{padding-left:12px;padding-right:12px}
+  .embed .workspace{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr)}
+  .embed .pane + .pane{border-left:0;border-top:1px solid var(--line)}
+}
+@media (prefers-reduced-motion: reduce){ .caret{animation:none} }
+</style>
+</head>
+<body>
+<!-- Programs page (#/): create a program and find saved ones. -->
+<section class="cs-pg" id="pgView">
+  <div class="cs-pg-h"><h1>Code Sandbox</h1><p class="sub">Python, JavaScript and Java, running in your browser</p></div>
+
+  <section class="cs-box" id="createBox">
+    <div class="cs-box-h"><b>Create a new program</b><span class="grow"></span>
+      <button class="btn ghost sm" id="createToggle" type="button" aria-expanded="true" aria-controls="createForm">Hide</button></div>
+    <form class="cs-box-b cs-create" id="createForm" autocomplete="off">
+      <label class="cs-field"><span class="lbl">Name (optional)</span>
+        <input class="inp" id="newName" maxlength="80" placeholder="Untitled program"></label>
+      <div class="cs-field"><span class="lbl" id="langLbl">Language</span>
+        <div class="cs-langs" role="radiogroup" aria-labelledby="langLbl">
+          <button type="button" class="cs-lang" role="radio" data-lang="python"><span class="chip py">PY</span>Python</button>
+          <button type="button" class="cs-lang" role="radio" data-lang="javascript"><span class="chip js">JS</span>JavaScript</button>
+          <button type="button" class="cs-lang" role="radio" data-lang="java"><span class="chip java">JAVA</span>Java</button>
+        </div></div>
+      <button class="btn run cs-create-btn" type="submit">+ Create program</button>
+      <p class="cs-err cs-create-err" id="createErr" role="alert" hidden></p>
+    </form>
+  </section>
+
+  <section class="cs-box" id="listBox">
+    <div class="cs-box-h"><b>Your programs</b><span class="cnt" id="count"></span></div>
+    <div class="cs-box-b">
+      <div class="cs-tools"><input class="inp" id="q" type="search" placeholder="Search programs" aria-label="Search programs">
+        <select class="inp" id="langFilter" aria-label="Language"><option value="">All languages</option>
+          <option value="python">Python</option><option value="javascript">JavaScript</option><option value="java">Java</option></select></div>
+      <div id="table"></div>
+      <div class="cs-pager" id="pager"></div>
+    </div>
+  </section>
+
+</section>
+
+<!-- Editor (#/p/<id>, or a course block's #key=…): program bar, programs sidebar, editor, terminal. -->
+<section class="cs-ed" id="edView">
+<div class="cs-bar" id="edBar">
+  <button class="btn sm" id="sideOpen" type="button" aria-controls="side" hidden>☰ Programs</button>
+  <a class="cs-back" href="#/">← All programs</a>
+  <button class="cs-name" id="pname" type="button" title="Rename"></button>
+  <span class="chip" id="plang"></span>
+  <span class="grow"></span>
+  <span class="meta" id="saveStatus" aria-live="polite"></span>
+</div>
+<div class="cs-notice" id="notice" hidden></div>
+
+<main class="workspace">
+  <aside class="pane cs-side" id="side" aria-label="Programs">
+    <div class="pane-h"><span class="fname">Programs</span><span class="grow"></span>
+      <button class="btn icon" id="sideNew" type="button" title="New program" aria-label="New program">+</button>
+      <button class="btn icon" id="sideClose" type="button" title="Close the list" aria-label="Close the list">‹</button></div>
+    <input class="inp cs-side-q" id="sideQ" type="search" placeholder="Search programs" aria-label="Search programs">
+    <div class="cs-side-list" id="sideList"></div>
+    <div class="cs-side-foot" id="sideFoot"></div>
+  </aside>
+
+  <section class="pane cs-ed-pane" aria-label="Code editor">
+    <div class="pane-h">
+      <span class="fname" id="fname">Main.java</span>
+      <span class="grow"></span>
+      <span class="meta editor-note" id="editorNote">public class Main</span>
+      <button class="btn sm" id="fileAdd" type="button" hidden title="Add a Java class file">+ File</button>
+      <button class="btn ghost sm" id="filesToggle" type="button" hidden aria-controls="filePanel">Files</button>
+    </div>
+    <div class="cs-ed-body">
+      <aside class="cs-ed-files" id="filePanel" aria-label="Files" hidden>
+        <div class="cs-files-h"><span>Files</span><span class="grow"></span>
+          <button class="btn icon sm" id="fileAdd2" type="button" title="Add a Java class file" aria-label="Add a file">+</button></div>
+        <div class="cs-files-list" id="fileList"></div>
+      </aside>
+      <div class="editor-wrap" id="code"></div>
+    </div>
+  </section>
+
+  <section class="pane" aria-label="Program output">
+    <div class="pane-h term-h">
+      <span class="fname">Terminal</span>
+      <span class="grow"></span>
+      <span class="meta" id="meta" aria-live="polite"></span>
+      <button class="btn ghost" id="reset" type="button" hidden title="Put the starter program back">Reset</button>
+      <button class="btn ghost" id="clear" type="button">Clear</button>
+      <button class="btn stop" id="stop" type="button" hidden><span class="sq" aria-hidden="true"></span>Stop</button>
+      <button class="btn" id="run" type="button">Run</button>
+    </div>
+    <pre class="out" id="out" tabindex="0" aria-live="polite"><span class="dim">Run your program to see output here.</span></pre>
+    <div class="term-in" id="termIn" hidden>
+      <span class="prompt" aria-hidden="true">›</span>
+      <input id="termInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+             aria-label="Program input" placeholder="Type input and press Enter">
+    </div>
+  </section>
+</main>
+</section>
+
+<div class="cs-menu" id="rowMenu" role="menu" hidden>
+  <button type="button" role="menuitem" data-do="open">Open</button>
+  <button type="button" role="menuitem" data-do="rename">Rename</button>
+  <button type="button" role="menuitem" data-do="duplicate">Duplicate</button>
+  <button type="button" role="menuitem" data-do="delete" class="bad">Delete</button>
+</div>
+<dialog class="cs-dlg" id="dlg"><form method="dialog" id="dlgForm">
+  <h2 id="dlgTitle"></h2><p id="dlgText"></p>
+  <input class="inp" id="dlgInput" maxlength="80" hidden>
+  <p class="cs-err" id="dlgErr" hidden></p>
+  <div class="cs-dlg-row"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn run" id="dlgOk" value="ok">OK</button></div>
+</form></dialog>
+<footer class="foot" id="foot"><span data-for="javascript" hidden>Runs on <a href="https://github.com/justjake/quickjs-emscripten" target="_blank" rel="noopener">QuickJS</a>, JavaScript in a sealed engine</span><span data-for="python" hidden>Built with <a href="https://pyodide.org" target="_blank" rel="noopener">Pyodide</a>, Python in the browser</span><span data-for="java">Built with <a href="https://cheerpj.com" target="_blank" rel="noopener">CheerpJ</a> and <a href="https://github.com/asherhawk-school/jolt" target="_blank" rel="noopener">jolt</a>, Java in the browser</span></footer>
+
+<script type="module">
+import { EditorView, basicSetup, EditorState, Compartment, keymap, indentWithTab, HighlightStyle,
+  syntaxHighlighting, tags as t, java, python, javascript, indentUnit } from "../vendor/codemirror6/cm6.js";
+import { openStore } from "./code-store.js";
+import { cleanFileName, fileBase, hasMain, starterForClass, withRenamedClass, LIMITS, totalBytes, entryClass, firstErrorFile } from "./code-files.js";
+{
+  const $ = s => document.querySelector(s);
+  const root = document.documentElement;
+
+  // Theme comes from the dashboard's saved choice; the storage event keeps two tabs in step.
+  const readTheme = () => { try { const t = localStorage.getItem("pc.theme"); if (t === "light" || t === "dark") return t; } catch (e) {} return ""; };
+  const applyTheme = () => { const t = readTheme(); t ? root.dataset.theme = t : delete root.dataset.theme; };
+  applyTheme();
+  addEventListener("storage", e => { if (e.key === "pc.theme") applyTheme(); });
+  matchMedia("(prefers-color-scheme: light)").addEventListener?.("change", applyTheme);
+
+  const STARTERS = {
+    java: `public class Main {
+    public static void main(String[] args) {
+        System.out.println("Hello, Practice Center!");
+    }
+}
+`,
+    python: `print("Hello, Practice Center!")
+`,
+    javascript: `console.log("Hello, Practice Center!");
+`
+  };
+  const STARTER = STARTERS.java;
+  const LANGS = {
+    python: { name: "Python", chip: "py", short: "PY", file: "main.py", note: "" },
+    javascript: { name: "JavaScript", chip: "js", short: "JS", file: "main.js", note: "" },
+    java: { name: "Java", chip: "java", short: "JAVA", file: "Main.java", note: "public class Main" }
+  };
+  let lang = "java"; // language of the program in the editor
+
+  // ---------- editor (CodeMirror 6) ----------------------------------------
+  const LANG_EXT = { java: () => java(), python: () => python(), javascript: () => javascript() };
+  const pcHighlight = HighlightStyle.define([
+    { tag: [t.keyword, t.controlKeyword, t.moduleKeyword, t.definitionKeyword, t.operatorKeyword, t.modifier, t.self], color: "var(--hl-k)" },
+    { tag: [t.function(t.definition(t.variableName)), t.definition(t.variableName), t.function(t.variableName),
+            t.definition(t.propertyName), t.function(t.propertyName)], color: "var(--hl-def)" },
+    { tag: [t.typeName, t.className, t.namespace], color: "var(--hl-type)" },
+    { tag: [t.string, t.special(t.string), t.regexp, t.character], color: "var(--hl-str)" },
+    { tag: [t.number, t.integer, t.float], color: "var(--hl-num)" },
+    { tag: [t.comment, t.lineComment, t.blockComment, t.docComment], color: "var(--dim)", fontStyle: "italic" },
+    { tag: [t.operator, t.compareOperator, t.arithmeticOperator, t.logicOperator, t.updateOperator], color: "var(--hl-op)" },
+    { tag: [t.bool, t.null, t.atom, t.standard(t.variableName)], color: "var(--hl-atom)" },
+    { tag: [t.meta, t.annotation, t.processingInstruction], color: "var(--hl-meta)" },
+    { tag: [t.propertyName, t.variableName], color: "var(--fg)" }
+  ]);
+  const pcTheme = EditorView.theme({
+    "&": { height: "100%", backgroundColor: "transparent", color: "var(--fg)", fontSize: "13.5px" },
+    "&.cm-focused": { outline: "none" },
+    ".cm-scroller": { fontFamily: "var(--f-mono)", lineHeight: "1.65", padding: "6px 0" },
+    ".cm-gutters": { backgroundColor: "transparent", color: "var(--dim)", borderRight: "1px solid var(--line)", paddingRight: "4px" },
+    ".cm-lineNumbers .cm-gutterElement": { fontSize: "12px" },
+    ".cm-activeLine": { backgroundColor: "color-mix(in srgb,var(--fg) 4%,transparent)" },
+    ".cm-activeLineGutter": { backgroundColor: "transparent", color: "var(--muted)" },
+    ".cm-cursor, .cm-dropCursor": { borderLeft: "2px solid var(--fg)" },
+    "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection":
+      { backgroundColor: "color-mix(in srgb,var(--fg) 18%,transparent) !important" },
+    "&.cm-focused .cm-matchingBracket": { backgroundColor: "transparent", color: "var(--fg)", borderBottom: "1px solid var(--muted)" },
+    ".cm-tooltip": { backgroundColor: "var(--panel)", border: "1px solid var(--line)", borderRadius: "5px", color: "var(--fg)" },
+    ".cm-tooltip-autocomplete > ul > li[aria-selected]": { backgroundColor: "var(--panel-2)", color: "var(--fg)" },
+    ".cm-panels": { backgroundColor: "var(--panel)", color: "var(--fg)" },
+    ".cm-panels.cm-panels-top": { borderBottom: "1px solid var(--line)" },
+    ".cm-searchMatch": { backgroundColor: "color-mix(in srgb,var(--warn) 25%,transparent)" },
+    ".cm-foldPlaceholder": { backgroundColor: "var(--panel-2)", border: "1px solid var(--line)", color: "var(--muted)" }
+  });
+
+  /* One editor per page. onChange fires with the whole text after every edit; onRun is Ctrl/Cmd+Enter. */
+  function makeEditor(parent, { doc, lang, onChange, onRun }) {
+    const langConf = new Compartment();
+    const newState = text => EditorState.create({
+      doc: text || "",
+      extensions: [
+        // Listed before basicSetup so these keys win over its defaults (Mod-Enter inserts a line there).
+        keymap.of([{ key: "Mod-Enter", run: () => { onRun && onRun(); return true; } }, indentWithTab]),
+        basicSetup,
+        indentUnit.of("    "),
+        EditorState.tabSize.of(4),
+        langConf.of(LANG_EXT[lang] ? LANG_EXT[lang]() : []),
+        syntaxHighlighting(pcHighlight),
+        pcTheme,
+        EditorView.contentAttributes.of({ autocapitalize: "off", autocorrect: "off", spellcheck: "false" }),
+        EditorView.updateListener.of(u => { if (u.docChanged && onChange) onChange(u.state.doc.toString()); })
+      ]
+    });
+    const view = new EditorView({ parent, state: newState(doc) });
+    const lineStart = n => n < view.state.doc.lines ? view.state.doc.line(n + 1).from : view.state.doc.length;
+    return {
+      view, newState,
+      getState: () => view.state,
+      setState: state => view.setState(state),
+      getValue: () => view.state.doc.toString(),
+      setValue(text) {
+        view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text || "" }, selection: { anchor: 0 } });
+      },
+      setLang(l) { view.dispatch({ effects: langConf.reconfigure(LANG_EXT[l] ? LANG_EXT[l]() : []) }); },
+      focus: () => view.focus(),
+      // 0-based line and column, like the old CodeMirror 5 calls.
+      setCursor(line, ch) {
+        const from = Math.min(lineStart(line) + (ch || 0), view.state.doc.length);
+        view.dispatch({ selection: { anchor: from }, scrollIntoView: true });
+      },
+      insertAt(line, text) { view.dispatch({ changes: { from: lineStart(line), insert: text } }); },
+      // 1-based line from an error message: select it so the student sees where it went wrong.
+      markErrorLine(n) {
+        if (!n || n < 1 || n > view.state.doc.lines) return;
+        const l = view.state.doc.line(n);
+        view.dispatch({ selection: { anchor: l.from, head: l.to }, scrollIntoView: true });
+      }
+    };
+  }
+
+  let onEdit = null;
+  const editor = makeEditor($("#code"), { doc: "", lang: "java", onRun: () => run(), onChange: d => onEdit && onEdit(d) });
+
+  /* A course block embeds this page as #key=<block id>&lang=java&starter=<code>. The student's edits are
+     kept in sessionStorage under the key, because the Courses tab re-renders (and reloads this frame) on
+     every answer click. Without a key the page is the full sandbox: programs page plus saved programs. */
+  const embed = new URLSearchParams(location.hash.slice(1));
+  const embedMode = !!embed.get("key");
+  function startEmbed() {
+    lang = LANGS[embed.get("lang")] ? embed.get("lang") : "java";
+    const saveKey = "pc.sandbox." + embed.get("key");
+    const starter = embed.get("starter") || STARTERS[lang];
+    let saved = null;
+    try { saved = sessionStorage.getItem(saveKey); } catch (e) {}
+    editor.setLang(lang);
+    showLang(lang);
+    editor.setValue(saved != null ? saved : starter);
+    const resetBtn = $("#reset");
+    resetBtn.hidden = false;
+    resetBtn.addEventListener("click", () => {
+      editor.setValue(starter);
+      try { sessionStorage.removeItem(saveKey); } catch (e) {}
+      editor.focus();
+    });
+    let saveTimer = 0;
+    onEdit = () => {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => {
+        try { sessionStorage.setItem(saveKey, editor.getValue()); } catch (e) {}
+      }, 300);
+    };
+    editor.focus();
+  }
+
+  const out = $("#out"), meta = $("#meta"), runBtn = $("#run"), stopBtn = $("#stop");
+  const termIn = $("#termIn"), termInput = $("#termInput"), clearBtn = $("#clear");
+
+  // ---------- program input: type into the terminal while the program runs ----------------
+  function setInput(active) {
+    termIn.hidden = !active;
+    if (active) {
+      termInput.value = "";
+      termInput.focus();
+    } else {
+      termInput.blur();
+    }
+  }
+
+  function echoInput(text) {
+    const span = document.createElement("span");
+    span.className = "echo";
+    span.textContent = text;
+    out.appendChild(span);
+    if (cj.phase === "run") {
+      const live = document.createTextNode("");
+      out.appendChild(live);
+      cj.live = live;
+    }
+    out.scrollTop = out.scrollHeight;
+  }
+
+  function appendOutput(text) {
+    if (!text || cj.cut) return;
+    let chunk = text;
+    const room = CJ_MAX - cj.buf.length;
+    if (chunk.length > room) {
+      chunk = chunk.slice(0, Math.max(0, room)) + "\n… output cut off at 60,000 characters.\n";
+      cj.cut = true;
+    }
+    cj.buf += chunk;
+    if (cj.phase === "run" && cj.live) {
+      cj.live.nodeValue += chunk;
+      out.scrollTop = out.scrollHeight;
+    }
+  }
+
+  function pushInput(line) {
+    echoInput(line + "\n");
+    typed = true;
+    if (current && current.worker) current.worker.postMessage({ type: "input", text: line + "\n" });
+  }
+
+  // Ctrl+D: tell the program no more input will come, so a waiting read gets EOF.
+  function endInput() {
+    if (current && current.worker) current.worker.postMessage({ type: "eof" });
+  }
+
+  termInput.addEventListener("keydown", e => {
+    if (e.ctrlKey && (e.key === "d" || e.key === "D")) {
+      e.preventDefault();
+      echoInput("^D\n");
+      endInput();
+      return;
+    }
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const line = termInput.value;
+    termInput.value = "";
+    pushInput(line);
+  });
+
+  clearBtn.addEventListener("click", () => {
+    out.innerHTML = '<span class="dim">Run your program to see output here.</span>';
+    meta.textContent = "";
+    meta.className = "meta";
+  });
+
+  function setMeta(text, tone) {
+    meta.textContent = text;
+    meta.className = "meta" + (tone ? " " + tone : "");
+  }
+
+  function showMessage(text, tone) {
+    out.textContent = "";
+    const span = document.createElement("span");
+    span.className = tone === "bad" ? "err" : tone === "dim" ? "dim" : "";
+    span.textContent = text;
+    out.appendChild(span);
+  }
+
+  // Run whatever language is open. The program is saved first, like CodeHS does.
+  async function run() {
+    if (runBtn.disabled) return;
+    if (S.cur && S.store) S.store.saveNow(S.cur.id).catch(() => {});
+    if (lang === "java") return runJava();
+    return runScript(lang, editor.getValue());
+  }
+
+  async function runJava() {
+    if (runBtn.disabled) return;
+    const program = S.cur && S.cur.lang === "java" ? S.cur : null;
+    const files = program
+      ? program.files.map(f => ({ name: f.name, code: f.name === S.file ? editor.getValue() : f.code }))
+      : [{ name: LANGS.java.file, code: editor.getValue() }];
+    if (!files.some(f => f.code.trim())) {
+      showMessage("Write some Java code first.", "bad");
+      setMeta("nothing to run", "bad");
+      editor.focus();
+      return;
+    }
+    let importsChanged = false;
+    for (const f of files) {
+      const imports = missingImports(f.code);
+      if (imports.length) { f.code = applyImports(f.code, imports); importsChanged = true; }
+    }
+    if (program && importsChanged) {
+      program.files = files.map(f => ({ name: f.name, code: f.code }));
+      program.code = files[0].code;
+      // Cached editor states hold pre-import text and would mark the wrong line after a compile error.
+      for (const f of files) fileStates.delete(f.name);
+      S.store.edit(program.id, { files: program.files });
+    }
+    const openNow = files.find(f => f.name === S.file) || files[0];
+    if (openNow.code !== editor.getValue()) editor.setValue(openNow.code);
+    const entry = entryClass(openNow.code);
+    if (!entry) {
+      showMessage(`Add a main method to ${openNow.name}, or open the file that has one.`, "bad");
+      setMeta("no main method", "bad");
+      return;
+    }
+    runBtn.disabled = true;
+    clearBtn.disabled = true;
+    runBtn.hidden = true;
+    stopBtn.hidden = false;
+    setMeta("working…", "warn");
+    meta.title = "";
+    showMessage("Starting the Java runtime in your browser…", "dim");
+
+    try {
+      const hash = await sourceHash(files.map(f => f.name + "\0" + f.code).join("\0") + "\0" + entry);
+      let result = null;
+      // jolt first: it joins a whole project into one source and starts in milliseconds.
+      // CheerpJ's real javac handles whatever jolt cannot.
+      if (!needsJavac.has(hash)) {
+        try {
+          result = await runClient(files, entry, hash, "jolt");
+          if (result.compileFailed || (result.fatal && !typed)) {
+            rememberJavac(hash);
+            result = null;
+          }
+        } catch (err) {
+          if (err && (err.stopped || err.timeout)) throw err;
+          console.warn("[java] jolt failed, using CheerpJ", err);
+          result = null;
+        }
+      }
+      if (!result) result = await runClient(files, entry, hash, "cheerpj");
+      if (result.compileFailed) showCompileError(result);
+      else finishClientResult(result);
+    } catch (err) {
+      if (err && err.stopped) {
+        showMessage("Stopped.", "dim");
+        setMeta("stopped", "warn");
+      } else if (err && err.timeout) {
+        const secs = err.ms ? Math.round(err.ms / 1000) : 20;
+        hardStop();
+        showMessage("The Java runtime took longer than " + secs + " seconds to answer, so it was stopped. Try again.", "bad");
+        setMeta("stopped", "warn");
+        console.warn("[java] client run timed out", err);
+      } else {
+        showMessage("The Java runtime could not start. Check your connection and try again.", "bad");
+        setMeta("runtime unavailable", "bad");
+        console.warn("[java] runtime unavailable", err);
+      }
+    } finally {
+      stopRun = null;
+      setInput(false);
+      runBtn.hidden = false;
+      stopBtn.hidden = true;
+      runBtn.disabled = false;
+      clearBtn.disabled = false;
+      runBtn.innerHTML = 'Run';
+    }
+  }
+
+  /* Python and JavaScript: one worker per language, kept between runs so the runtime loads once.
+     Stop terminates it (hardStop) and the next run boots a new one from the browser cache. */
+  const SCRIPT_CMD = { python: "python main.py", javascript: "node main.js" };
+  async function runScript(l, code) {
+    if (runBtn.disabled) return;
+    const L = LANGS[l];
+    if (!code.trim()) {
+      showMessage(`Write some ${L.name} code first.`, "bad");
+      setMeta("nothing to run", "bad");
+      editor.focus();
+      return;
+    }
+    runBtn.disabled = true;
+    clearBtn.disabled = true;
+    runBtn.hidden = true;
+    stopBtn.hidden = false;
+    setMeta("working…", "warn");
+    meta.title = "";
+    showMessage(`Starting ${L.name}…`, "dim");
+    try {
+      const eng = ENGINES[l];
+      current = eng;
+      typed = false;
+      const w = await withTimeout(bootWorker(eng), 60000);
+      out.textContent = "";
+      const cmd = document.createElement("span");
+      cmd.className = "cmd";
+      cmd.innerHTML = "<b>$</b> " + SCRIPT_CMD[l];
+      out.appendChild(cmd);
+      const live = document.createTextNode("");
+      out.appendChild(live);
+      cj.buf = ""; cj.cut = false; cj.live = live; cj.phase = "run";
+      const t0 = performance.now();
+      const res = await new Promise((resolve, reject) => {
+        stopRun = () => { stopRun = null; reject(Object.assign(new Error("stopped"), { stopped: true })); };
+        w.onerror = e => reject(new Error((e && e.message) || `${L.name} stopped unexpectedly`));
+        w.onmessage = e => {
+          const m = e.data || {};
+          if (m.type === "out") appendOutput(m.text);
+          else if (m.type === "input-wait") { setInput(true); termInput.focus(); }
+          else if (m.type === "done") { stopRun = null; resolve(m); }
+        };
+        w.postMessage({ type: "run", code });
+      });
+      const ms = performance.now() - t0;
+      if (res.error) {
+        const label = document.createElement("span");
+        label.className = "errbar";
+        label.textContent = "error";
+        out.appendChild(label);
+        const e = document.createElement("span");
+        e.className = "err";
+        e.textContent = res.error.text;
+        out.appendChild(e);
+        if (res.error.line) editor.markErrorLine(res.error.line);
+      } else if (!cj.buf) {
+        const empty = document.createElement("span");
+        empty.className = "dim";
+        empty.textContent = "(the program finished without printing anything)";
+        out.appendChild(empty);
+      }
+      out.scrollTop = out.scrollHeight;
+      setMeta("exit " + res.exitCode + " · " + fmtMs(ms), res.exitCode === 0 ? "ok" : "bad");
+    } catch (err) {
+      if (err && err.stopped) {
+        showMessage("Stopped.", "dim");
+        setMeta("stopped", "warn");
+      } else if (err && err.timeout) {
+        hardStop();
+        showMessage(`${L.name} took longer than 60 seconds to start, so it was stopped. Check your connection and try again.`, "bad");
+        setMeta("stopped", "warn");
+      } else {
+        hardStop();
+        showMessage(`${L.name} could not start in this browser (${(err && err.message) || "unknown error"}). Check your connection and try again.`, "bad");
+        setMeta("failed", "bad");
+      }
+    } finally {
+      stopRun = null;
+      cj.phase = "idle";
+      setInput(false);
+      runBtn.hidden = false;
+      stopBtn.hidden = true;
+      runBtn.disabled = false;
+      clearBtn.disabled = false;
+    }
+  }
+
+  // ---------- Java runtimes in Web Workers -----------------------------------
+  /* Two engines, each in its own worker so the page stays responsive and Stop really stops:
+     terminating the worker kills the program. jolt (static/vendor/jolt) is a ~1 MB WebAssembly
+     Java-subset compiler + interpreter that starts in milliseconds; CheerpJ is the real JDK 11
+     (~30 MB, cached after the first run) and handles everything jolt cannot. */
+  const ENGINES = {
+    jolt: { url: "jolt-runtime.js", module: true, worker: null, boot: null, fail: null },
+    cheerpj: { url: "java-runtime.js", worker: null, boot: null, fail: null },
+    // Python and JavaScript speak the script protocol described in python-runtime.js.
+    python: { url: "python-runtime.js", module: true, worker: null, boot: null, fail: null },
+    javascript: { url: "js-runtime.js", module: true, worker: null, boot: null, fail: null }
+  };
+  const CJ_MAX = 60000;
+  const cj = { buf: "", phase: "compile", live: null, cut: false };
+  let current = null, typed = false, stopRun = null;
+
+  const fmtMs = ms => ms >= 1000 ? (ms / 1000).toFixed(2) + " s" : Math.round(ms) + " ms";
+  const timeoutError = ms => Object.assign(new Error("timed out after " + ms + " ms"), { timeout: true, ms: ms });
+
+  function withTimeout(promise, ms) {
+    return Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(timeoutError(ms)), ms))]);
+  }
+
+  // A short id for a source text: names the CheerpJ build folder and the "needs javac" list.
+  async function sourceHash(code) {
+    try {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(code));
+      return [...new Uint8Array(buf).slice(0, 10)].map(b => b.toString(16).padStart(2, "0")).join("");
+    } catch (e) {
+      let h = 0x811c9dc5;
+      for (let i = 0; i < code.length; i++) h = Math.imul(h ^ code.charCodeAt(i), 0x01000193);
+      return "f" + (h >>> 0).toString(16) + code.length.toString(16);
+    }
+  }
+
+  // Programs jolt could not compile go straight to javac next time instead of failing twice.
+  const JAVAC_KEY = "pc.sandbox.javac";
+  const needsJavac = new Set((() => { try { return JSON.parse(sessionStorage.getItem(JAVAC_KEY) || "[]"); } catch (e) { return []; } })());
+  function rememberJavac(hash) {
+    needsJavac.add(hash);
+    try { sessionStorage.setItem(JAVAC_KEY, JSON.stringify([...needsJavac].slice(-50))); } catch (e) {}
+  }
+
+  // Tear the running engine down. A fresh worker boots on the next run, with its files cached.
+  function hardStop() {
+    if (current) {
+      if (current.worker) current.worker.terminate();
+      current.worker = null;
+      current.boot = null;
+    }
+    cj.phase = "idle";
+    cj.live = null;
+    setInput(false);
+  }
+
+  function stopCurrent() {
+    const reject = stopRun;
+    stopRun = null;
+    if (current && current.fail) {
+      const fail = current.fail;
+      current.fail = null;
+      fail(Object.assign(new Error("stopped"), { stopped: true }));
+    }
+    hardStop();
+    if (reject) reject(Object.assign(new Error("stopped"), { stopped: true }));
+  }
+
+  function bootWorker(eng) {
+    if (eng.boot) return eng.boot;
+    eng.boot = new Promise((resolve, reject) => {
+      eng.fail = reject;
+      const w = new Worker(eng.url, eng.module ? { type: "module" } : undefined);
+      eng.worker = w;
+      let booted = false;
+      w.onmessage = e => {
+        const m = e.data || {};
+        if (m.type === "ready" && !booted) {
+          booted = true;
+          eng.fail = null;
+          resolve(w);
+        } else if (m.type === "boot-error" && !booted) {
+          booted = true;
+          eng.fail = null;
+          reject(new Error(m.message || "the Java runtime could not start"));
+        } else if (m.type === "out") appendOutput(m.text);
+        else if (m.type === "progress") showMessage(m.text, "dim");
+      };
+      w.onerror = e => {
+        if (booted) return;
+        booted = true;
+        eng.fail = null;
+        reject(new Error((e && e.message) || "the Java runtime could not start"));
+      };
+    }).catch(err => {
+      if (eng.worker) eng.worker.terminate();
+      eng.worker = null;
+      eng.boot = null;
+      throw err;
+    });
+    return eng.boot;
+  }
+
+  async function runClient(files, entry, hash, name) {
+    const eng = ENGINES[name];
+    current = eng;
+    typed = false;
+    const w = await withTimeout(bootWorker(eng), 60000);
+    cj.buf = "";
+    cj.cut = false;
+    cj.live = null;
+    cj.phase = "compile";
+
+    if (name === "cheerpj") showMessage(
+      `Compiling ${files.length} file${files.length === 1 ? "" : "s"} for Java 8… (the first run also downloads the JDK)`, "dim");
+    return await new Promise((resolve, reject) => {
+      let compileMs = 0, cached = false, runStart = 0, timer = 0;
+      const clear = () => { if (timer) { clearTimeout(timer); timer = 0; } };
+      const finish = () => { clear(); stopRun = null; };
+      const arm = ms => {
+        clear();
+        timer = setTimeout(() => { finish(); reject(timeoutError(ms)); }, ms);
+      };
+
+      stopRun = () => { finish(); reject(Object.assign(new Error("stopped"), { stopped: true })); };
+      w.onerror = e => {
+        finish();
+        reject(new Error((e && e.message) || "the Java runtime stopped unexpectedly"));
+      };
+      arm(60000);
+
+      w.onmessage = e => {
+        const m = e.data || {};
+        if (m.type === "out") { appendOutput(m.text); return; }
+
+        if (m.type === "compiled") {
+          compileMs = m.compileMs || 0;
+          cached = !!m.cached;
+          if (!m.ok) {
+            finish();
+            resolve({ compileFailed: true, log: m.log, compileMs, engine: name, files, entry });
+            return;
+          }
+
+          out.textContent = "";
+          const cmd = document.createElement("span");
+          cmd.className = "cmd";
+          const names = files.map(f => f.name).join(" ");
+          const entryFile = (files.find(f => entryClass(f.code) === entry) || files[0]).name;
+          cmd.innerHTML = name === "jolt" ? `<b>$</b> java ${entryFile}`
+            : cached ? `<b>$</b> java ${entry}` : `<b>$</b> javac --release 8 ${names} &amp;&amp; java ${entry}`;
+          out.appendChild(cmd);
+          if (cached) {
+            const note = document.createElement("span");
+            note.className = "dim";
+            note.textContent = "(no changes since the last build, so it was not recompiled)\n";
+            out.appendChild(note);
+          }
+
+          if (String(m.log || "").trim()) {
+            const label = document.createElement("span");
+            label.className = "errbar";
+            label.textContent = "compiler";
+            out.appendChild(label);
+            const warn = document.createElement("span");
+            warn.className = "warn";
+            warn.textContent = cleanLog(m.log) + "\n";
+            out.appendChild(warn);
+          }
+
+          const live = document.createTextNode("");
+          out.appendChild(live);
+
+          cj.buf = "";
+          cj.cut = false;
+          cj.live = live;
+          cj.phase = "run";
+          setInput(true);
+          termInput.focus();
+          runStart = performance.now();
+          clear();
+          return;
+        }
+
+        if (m.type === "done") {
+          finish();
+          resolve({
+            compileFailed: false,
+            output: m.output,
+            exitCode: m.exitCode,
+            fatal: !!m.fatal,
+            engine: name,
+            cached: cached,
+            compileMs: compileMs,
+            runMs: m.runMs || (performance.now() - runStart)
+          });
+          return;
+        }
+
+        if (m.type === "error") {
+          finish();
+          reject(new Error(m.message || "the program could not run"));
+        }
+      };
+
+      w.postMessage({ type: "run", code: files[0].code, files, entry, hash });
+    });
+  }
+
+  // javac reports in-memory source paths; students only know the file names.
+  const cleanLog = text => String(text || "").replace(/\/str\//g, "");
+
+  // ---------- auto imports -------------------------------------------------
+  // Students often type a familiar class before they have learned about imports.
+  const AUTO_IMPORTS = {
+    Scanner: "java.util.Scanner", ArrayList: "java.util.ArrayList", List: "java.util.List",
+    LinkedList: "java.util.LinkedList", Arrays: "java.util.Arrays", Collections: "java.util.Collections",
+    HashMap: "java.util.HashMap", Map: "java.util.Map", HashSet: "java.util.HashSet", Set: "java.util.Set",
+    TreeMap: "java.util.TreeMap", TreeSet: "java.util.TreeSet", LinkedHashMap: "java.util.LinkedHashMap",
+    LinkedHashSet: "java.util.LinkedHashSet", Queue: "java.util.Queue", Deque: "java.util.Deque",
+    ArrayDeque: "java.util.ArrayDeque", PriorityQueue: "java.util.PriorityQueue", Random: "java.util.Random",
+    Comparator: "java.util.Comparator", Iterator: "java.util.Iterator", ListIterator: "java.util.ListIterator",
+    Objects: "java.util.Objects", Optional: "java.util.Optional", StringTokenizer: "java.util.StringTokenizer",
+    BufferedReader: "java.io.BufferedReader", BufferedWriter: "java.io.BufferedWriter",
+    InputStreamReader: "java.io.InputStreamReader", OutputStreamWriter: "java.io.OutputStreamWriter",
+    File: "java.io.File", FileReader: "java.io.FileReader", FileWriter: "java.io.FileWriter",
+    PrintWriter: "java.io.PrintWriter", IOException: "java.io.IOException",
+    FileNotFoundException: "java.io.FileNotFoundException",
+    Files: "java.nio.file.Files", Path: "java.nio.file.Path", Paths: "java.nio.file.Paths",
+    LocalDate: "java.time.LocalDate", LocalTime: "java.time.LocalTime", LocalDateTime: "java.time.LocalDateTime",
+    Duration: "java.time.Duration", Instant: "java.time.Instant", Period: "java.time.Period",
+    DateTimeFormatter: "java.time.format.DateTimeFormatter",
+    Function: "java.util.function.Function", Predicate: "java.util.function.Predicate",
+    Consumer: "java.util.function.Consumer", Supplier: "java.util.function.Supplier",
+    Stream: "java.util.stream.Stream", Collectors: "java.util.stream.Collectors"
+  };
+
+  const stripForScan = code => code
+    .replace(/\/\*[\s\S]*?\*\//g, " ")
+    .replace(/\/\/[^\n]*/g, " ")
+    .replace(/"(?:\\.|[^"\\])*"/g, '""')
+    .replace(/'(?:\\.|[^'\\])*'/g, "''");
+
+  function missingImports(code) {
+    const bare = stripForScan(code);
+    const imported = new Set([...code.matchAll(/^\s*import\s+([\w.]+(?:\.\*)?)\s*;/gm)].map(m => m[1]));
+    const declared = new Set([...bare.matchAll(/\b(?:class|interface|enum|record)\s+([A-Za-z_$][\w$]*)/g)].map(m => m[1]));
+    const needed = [];
+    for (const name of Object.keys(AUTO_IMPORTS)) {
+      const pkg = AUTO_IMPORTS[name];
+      if (declared.has(name) || imported.has(pkg) || imported.has(pkg.slice(0, pkg.lastIndexOf(".")) + ".*")) continue;
+      if (new RegExp("\\b" + name + "\\b").test(bare)) needed.push(pkg);
+    }
+    return needed;
+  }
+
+  // Insert after any package/import lines so the program keeps its own header.
+  function applyImports(code, pkgs) {
+    const lines = String(code || "").split("\n");
+    let at = 0;
+    for (let i = 0; i < lines.length; i++) if (/^\s*(?:package|import)\b/.test(lines[i])) at = i + 1;
+    const block = pkgs.map(p => "import " + p + ";").join("\n");
+    lines.splice(at, 0, at === 0 ? block + "\n" : block);
+    return lines.join("\n");
+  }
+
+  function showCompileError(r) {
+    out.textContent = "";
+    const names = Array.isArray(r.files) && r.files.length ? r.files.map(f => f.name).join(" ") : "Main.java";
+    const entry = r.entry || "Main";
+    const cmd = document.createElement("span");
+    cmd.className = "cmd";
+    cmd.innerHTML = `<b>$</b> javac --release 8 ${names} &amp;&amp; java ${entry}`;
+    out.appendChild(cmd);
+
+    const label = document.createElement("span");
+    label.className = "errbar";
+    label.textContent = "compile error";
+    out.appendChild(label);
+    const e = document.createElement("span");
+    e.className = "err";
+    e.textContent = cleanLog(r.log);
+    out.appendChild(e);
+
+    const hit = openErrorFile(r.log);
+    if (hit) {
+      const note = document.createElement("span");
+      note.className = "dim";
+      note.textContent = `\nOpened ${hit.name} at line ${hit.line}.`;
+      out.appendChild(note);
+    }
+    setMeta("compile error · " + fmtMs(r.compileMs), "bad");
+    out.scrollTop = 0;
+  }
+
+  function openErrorFile(log) {
+    const hit = firstErrorFile(log);
+    if (!hit || !S.cur || S.cur.lang !== "java" || !S.cur.files.some(f => f.name === hit.name)) return null;
+    if (hit.name !== S.file) openFile(hit.name);
+    editor.markErrorLine(hit.line);
+    return hit;
+  }
+
+  function finishClientResult(r) {
+    if (!r.output) {
+      const empty = document.createElement("span");
+      empty.className = "dim";
+      empty.textContent = "(the program finished without printing anything)";
+      out.appendChild(empty);
+    }
+    const total = r.compileMs + r.runMs;
+    setMeta("exit " + r.exitCode + " · " + fmtMs(total), r.exitCode === 0 ? "ok" : "bad");
+    meta.title = (r.engine === "jolt" ? "fast runtime (jolt): " : "full JDK (CheerpJ): ")
+      + (r.cached ? "build reused" : "compiled in " + fmtMs(r.compileMs)) + ", ran in " + fmtMs(r.runMs);
+  }
+
+  runBtn.addEventListener("click", run);
+  stopBtn.addEventListener("click", stopCurrent);
+
+  // Ctrl/Cmd+Enter runs. Escape stops a program that is still going.
+  addEventListener("keydown", e => {
+    if (e.defaultPrevented) return;
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); run(); }
+    else if (e.key === "Escape" && !stopBtn.hidden) { e.preventDefault(); stopCurrent(); }
+  });
+
+  addEventListener("pagehide", () => { for (const eng of Object.values(ENGINES)) if (eng.worker) eng.worker.terminate(); });
+
+  // ---------- programs: store, router, programs page, sidebar --------------------------
+  const ls = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  };
+  const esc = v => String(v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  const PAGE = 25, RECENT = 8;
+  const S = { store: null, items: [], cur: null, newLang: "python", q: "", lf: "", sort: "updated", dir: -1,
+    page: 0, menuFor: null, loading: false, file: "", filesOpen: false };
+  const MAX_FILE_MESSAGE = "Java projects hold up to 24 files (64 KB total).";
+  const filesOf = p => Array.isArray(p.files) && p.files.length
+    ? p.files.map(f => ({ name: f.name, code: f.code }))
+    : [{ name: LANGS[p.lang].file, code: p.code || "" }];
+  const fileStates = new Map();
+  const pgView = $("#pgView"), workspace = $(".workspace"), side = $("#side"), sideQ = $("#sideQ");
+  const saveStatus = $("#saveStatus");
+  const narrow = () => matchMedia("(max-width:900px)").matches;
+  const cleanName = n => String(n || "").replace(/[\x00-\x1f\x7f]/g, "").trim().slice(0, 80).trim() || "Untitled program";
+
+  const clock = d => d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const sameDay = (a, b) => a.toDateString() === b.toDateString();
+  function fmtRel(sec) {
+    const d = new Date(sec * 1000), now = new Date(), ago = (now - d) / 1000;
+    if (ago < 60) return "Just now";
+    if (ago < 3600) return Math.floor(ago / 60) + " min ago";
+    if (sameDay(d, now)) return clock(d);
+    const y = new Date(now); y.setDate(now.getDate() - 1);
+    if (sameDay(d, y)) return "Yesterday";
+    return MON[d.getMonth()] + " " + d.getDate() + (d.getFullYear() !== now.getFullYear() ? ", " + d.getFullYear() : "");
+  }
+  function fmtFull(sec) {
+    const d = new Date(sec * 1000);
+    return MON[d.getMonth()] + " " + d.getDate() + (d.getFullYear() !== new Date().getFullYear() ? ", " + d.getFullYear() : "") + ", " + clock(d);
+  }
+
+  function setSaveStatus(st, detail) {
+    if (!S.cur) { saveStatus.textContent = ""; return; }
+    saveStatus.textContent = st === "error" && detail ? `Couldn't save: ${detail}`
+      : { saved: "✓ Saved", error: "Couldn't save" }[st] || "";
+    saveStatus.className = "meta" + (st === "saved" ? " ok" : st === "error" ? " err" : "");
+  }
+
+  async function refreshList() {
+    try { S.items = await S.store.list(); }
+    catch (e) { S.items = S.items || []; }
+    renderPage();
+    renderSide();
+  }
+
+  // ----- programs page
+  const createBox = $("#createBox"), createToggle = $("#createToggle");
+  function setCreateOpen(open) {
+    createBox.classList.toggle("closed", !open);
+    createToggle.textContent = open ? "Hide" : "Show";
+    createToggle.setAttribute("aria-expanded", String(open));
+    ls.set("pc.code.createOpen", open ? "1" : "0");
+  }
+  createToggle.addEventListener("click", () => setCreateOpen(createBox.classList.contains("closed")));
+  setCreateOpen(ls.get("pc.code.createOpen") !== "0");
+
+  function syncLangTiles() {
+    document.querySelectorAll(".cs-lang").forEach(b => {
+      const on = b.dataset.lang === S.newLang;
+      b.setAttribute("aria-checked", String(on));
+      b.tabIndex = on ? 0 : -1;
+    });
+  }
+  $(".cs-langs").addEventListener("click", e => {
+    const b = e.target.closest(".cs-lang");
+    if (b) { S.newLang = b.dataset.lang; syncLangTiles(); }
+  });
+  $(".cs-langs").addEventListener("keydown", e => {
+    const order = ["python", "javascript", "java"], i = order.indexOf(S.newLang);
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    S.newLang = order[(i + step + order.length) % order.length];
+    syncLangTiles();
+    document.querySelector(`.cs-lang[data-lang="${S.newLang}"]`).focus();
+  });
+  syncLangTiles();
+
+  $("#createForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const err = $("#createErr"), btn = e.target.querySelector("[type=submit]");
+    err.hidden = true;
+    btn.disabled = true;
+    try {
+      const prog = await S.store.create({ name: cleanName($("#newName").value), lang: S.newLang, code: STARTERS[S.newLang] });
+      $("#newName").value = "";
+      location.hash = "#/p/" + encodeURIComponent(prog.id);
+    } catch (ex) {
+      err.textContent = ex.message || "Couldn't create the program.";
+      err.hidden = false;
+    } finally { btn.disabled = false; }
+  });
+
+  function cmp(a, b) {
+    const k = S.sort;
+    const v = k === "name" ? a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
+      : k === "lang" ? LANGS[a.lang].name.localeCompare(LANGS[b.lang].name) : (a[k] || 0) - (b[k] || 0);
+    return (v || (b.updated - a.updated) * -S.dir) * S.dir;
+  }
+  function filtered(rows) {
+    const q = S.q.trim().toLowerCase();
+    return rows.filter(r => (!S.lf || r.lang === S.lf) && (!q || r.name.toLowerCase().includes(q))).sort(cmp);
+  }
+  function tableHTML(rows, empty) {
+    if (!rows.length) return `<p class="cs-empty">${esc(empty)}</p>`;
+    const th = (k, label, cls = "") => `<th class="${cls}" aria-sort="${S.sort === k ? (S.dir < 0 ? "descending" : "ascending") : "none"}">
+      <button type="button" data-sort="${k}">${label}${S.sort === k ? (S.dir < 0 ? " ↓" : " ↑") : ""}</button></th>`;
+    return `<table class="cs-tbl"><thead><tr>${th("name", "Name")}${th("lang", "Language", "c-lang")}${th("created", "Created", "c-created")}${th("updated", "Last edited")}<th class="act"><span class="sr">Actions</span></th></tr></thead><tbody>${rows.map(r => {
+      const L = LANGS[r.lang] || LANGS.python, id = esc(r.id);
+      const n = r.lang === "java" && r.fileCount > 1 ? `<span class="cnt">${r.fileCount} files</span>` : "";
+      return `<tr data-id="${id}"><td><div class="nm"><span class="chip ${L.chip}">${L.short}</span><a href="#/p/${encodeURIComponent(r.id)}">${esc(r.name)}</a>${n}</div></td>
+        <td class="c-lang">${L.name}</td><td class="dt c-created">${fmtFull(r.created)}</td><td class="dt">${fmtRel(r.updated)}</td>
+        <td class="act"><button class="btn ghost sm icon" type="button" data-menu="${id}" aria-haspopup="menu" aria-label="More for ${esc(r.name)}">⋯</button></td></tr>`;
+    }).join("")}</tbody></table>`;
+  }
+
+  function renderPage() {
+    const rows = filtered(S.items), pages = Math.max(1, Math.ceil(rows.length / PAGE));
+    S.page = Math.min(S.page, pages - 1);
+    const from = S.page * PAGE, shown = rows.slice(from, from + PAGE);
+    $("#count").textContent = `(${S.items.length})`;
+    const q = S.q.trim() || S.lf;
+    $("#table").innerHTML = tableHTML(shown, S.loading ? "Loading…" : q ? "No programs match." : "No programs yet. Create one above.");
+    $("#pager").innerHTML = rows.length > PAGE
+      ? `<span>${from + 1}–${from + shown.length} of ${rows.length}</span>
+         <button class="btn sm icon" type="button" data-page="-1" ${S.page ? "" : "disabled"} aria-label="Previous page">‹</button>
+         <button class="btn sm icon" type="button" data-page="1" ${S.page < pages - 1 ? "" : "disabled"} aria-label="Next page">›</button>` : "";
+  }
+
+  $("#q").addEventListener("input", e => { S.q = e.target.value; S.page = 0; renderPage(); });
+  $("#langFilter").addEventListener("change", e => { S.lf = e.target.value; S.page = 0; renderPage(); });
+  pgView.addEventListener("click", async e => {
+    const t = e.target;
+    const sortB = t.closest("[data-sort]");
+    if (sortB) {
+      const k = sortB.dataset.sort;
+      if (S.sort === k) S.dir = -S.dir;
+      else { S.sort = k; S.dir = k === "name" || k === "lang" ? 1 : -1; }
+      renderPage();
+      return;
+    }
+    const pageB = t.closest("[data-page]");
+    if (pageB) { S.page += Number(pageB.dataset.page); renderPage(); return; }
+    const menuB = t.closest("[data-menu]");
+    if (menuB) { openMenu(menuB.dataset.menu, menuB); return; }
+    if (t.closest("a")) return;
+    const row = t.closest("tbody tr[data-id]");
+    if (row) location.hash = "#/p/" + encodeURIComponent(row.dataset.id);
+  });
+
+  // ----- row menu and dialogs
+  const menu = $("#rowMenu");
+  function openMenu(id, anchor) {
+    S.menuFor = id;
+    menu.hidden = false;
+    const r = anchor.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight;
+    menu.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + "px";
+    menu.style.top = (r.bottom + h + 8 > innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + "px";
+    menu.querySelector("button").focus();
+  }
+  function closeMenu() { menu.hidden = true; S.menuFor = null; }
+  document.addEventListener("pointerdown", e => { if (!menu.hidden && !menu.contains(e.target) && !e.target.closest("[data-menu]")) closeMenu(); });
+  addEventListener("scroll", () => { if (!menu.hidden) closeMenu(); }, true);
+  menu.addEventListener("keydown", e => {
+    const items = [...menu.querySelectorAll("button")], i = items.indexOf(document.activeElement);
+    if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+    else if (e.key === "Escape") { e.preventDefault(); const id = S.menuFor; closeMenu(); document.querySelector(`[data-menu="${CSS.escape(id)}"]`)?.focus(); }
+  });
+  menu.addEventListener("click", async e => {
+    const b = e.target.closest("[data-do]");
+    if (!b) return;
+    const id = S.menuFor, item = S.items.find(i => i.id === id);
+    closeMenu();
+    if (!item) return;
+    try {
+      if (b.dataset.do === "open") location.hash = "#/p/" + encodeURIComponent(id);
+      else if (b.dataset.do === "rename") {
+        const name = await ask({ title: "Rename program", input: item.name, ok: "Rename" });
+        if (name != null) await renameProgram(id, cleanName(name));
+      } else if (b.dataset.do === "duplicate") {
+        const { program } = await S.store.open(id);
+        await S.store.create({ name: cleanName(program.name + " copy"), lang: program.lang,
+          code: program.code, files: program.files });
+      } else if (b.dataset.do === "delete") {
+        const ok = await ask({ title: `Delete "${item.name}"?`, text: "This can't be undone.", ok: "Delete" });
+        if (ok != null) await S.store.remove(id);
+      }
+    } catch (ex) { await ask({ title: "Something went wrong", text: ex.message, cancel: false }); }
+    await refreshList();
+  });
+
+  const dlg = $("#dlg");
+  /* A small modal: resolves to the input's text (or "" with no input) on OK, null on Cancel/Escape. */
+  function ask({ title, text = "", input = null, ok = "OK", cancel = true }) {
+    $("#dlgTitle").textContent = title;
+    $("#dlgText").textContent = text;
+    $("#dlgText").hidden = !text;
+    const inp = $("#dlgInput");
+    inp.hidden = input == null;
+    inp.value = input == null ? "" : input;
+    $("#dlgErr").hidden = true;
+    $("#dlgOk").textContent = ok;
+    dlg.querySelector('[value="cancel"]').hidden = !cancel;
+    dlg.returnValue = "";
+    dlg.showModal();
+    if (input != null) { inp.focus(); inp.select(); }
+    return new Promise(resolve => {
+      dlg.addEventListener("close", () => resolve(dlg.returnValue === "ok" ? (input == null ? "" : inp.value) : null), { once: true });
+    });
+  }
+
+  async function renameProgram(id, name) {
+    const item = S.items.find(i => i.id === id);
+    if (item) item.name = name;
+    if (S.cur && S.cur.id === id) {
+      S.cur.name = name;
+      $("#pname").textContent = name;
+      S.store.edit(id, { name });
+      await S.store.saveNow(id);
+    } else {
+      await S.store.open(id);
+      S.store.edit(id, { name });
+      await S.store.saveNow(id);
+    }
+  }
+
+  // ----- editor view
+  let loadingDoc = false;
+  function showLang(l) {
+    const L = LANGS[l];
+    $("#fname").textContent = L.file;
+    $("#editorNote").textContent = L.note;
+    const chip = $("#plang");
+    chip.className = "chip " + L.chip;
+    chip.textContent = L.name;
+    document.querySelectorAll("#foot [data-for]").forEach(sp => { sp.hidden = sp.dataset.for !== l; });
+  }
+
+  // ----- Java project files
+  function syncActiveFile() {
+    if (!S.cur || S.cur.lang !== "java") return;
+    const text = editor.getValue();
+    const f = S.cur.files.find(x => x.name === S.file);
+    if (f) f.code = text;
+    S.cur.code = S.cur.files[0].code;
+  }
+
+  function openFile(name) {
+    if (!S.cur || !S.file || name === S.file) return;
+    fileStates.set(S.file, editor.getState());
+    const f = S.cur.files.find(x => x.name === name);
+    if (!f) return;
+    S.file = name;
+    const cached = fileStates.get(name);
+    editor.setState(cached && cached.doc.toString() === f.code ? cached : editor.newState(f.code));
+    renderFiles();
+    if (narrow()) { S.filesOpen = false; renderFiles(); }
+    editor.focus();
+  }
+
+  function renderFiles() {
+    const java = !!(S.cur && S.cur.lang === "java");
+    $("#fileAdd").hidden = !java;
+    $("#fileAdd2").hidden = !java;
+    $("#filesToggle").hidden = !java || !S.cur;
+    const panel = $("#filePanel");
+    panel.hidden = !java || !S.cur || !S.filesOpen || S.cur.files.length < 1;
+    $("#filesToggle").setAttribute("aria-expanded", String(!panel.hidden));
+    if (java) {
+      $("#fname").textContent = S.file;
+      const f = S.cur.files.find(x => x.name === S.file);
+      $("#editorNote").textContent = f && hasMain(f.code) ? "runs this file" : "no main in this file";
+    }
+    if (panel.hidden) return;
+    $("#fileList").innerHTML = S.cur.files.map(f => `<button type="button" class="cs-file" data-file="${esc(f.name)}"
+      aria-current="${f.name === S.file}"><span class="go">${hasMain(f.code) ? "▶" : ""}</span>
+      <span class="t">${esc(f.name)}</span><span class="fx">
+      <span class="btn ghost sm icon" role="button" tabindex="0" data-rename="${esc(f.name)}" aria-label="Rename ${esc(f.name)}">✎</span>
+      <span class="btn ghost sm icon" role="button" tabindex="0" data-del="${esc(f.name)}" aria-label="Delete ${esc(f.name)}">×</span>
+      </span></button>`).join("");
+    $("#fname").textContent = S.file;
+    const f = S.cur.files.find(x => x.name === S.file);
+    $("#editorNote").textContent = f && hasMain(f.code) ? "runs this file" : "no main in this file";
+  }
+
+  async function showEditor(id) {
+    root.classList.remove("on-pg");
+    closeMenu();
+    if (S.cur && S.cur.id === id) return;
+    if (!stopBtn.hidden) stopCurrent();
+    if (S.cur) S.store.saveNow(S.cur.id).catch(() => {});
+    let res;
+    try { res = await S.store.open(id); }
+    catch (e) {
+      S.cur = null;
+      location.replace("#/");
+      return;
+    }
+    const p = res.program;
+    S.cur = p;
+    lang = p.lang;
+    showLang(lang);
+    p.files = filesOf(p);
+    p.code = p.files[0].code;
+    S.file = p.files[0].name;
+    S.filesOpen = p.files.length > 1 && ls.get("pc.code.files") !== "0";
+    fileStates.clear();
+    loadingDoc = true;
+    editor.setState(editor.newState(p.files[0].code));
+    editor.setLang(lang);
+    loadingDoc = false;
+    $("#pname").textContent = p.name;
+    const note = $("#notice");
+    note.textContent = res.notice || "";
+    note.hidden = !res.notice;
+    $("#clear").click();
+    setSaveStatus("saved");
+    renderSide();
+    renderFiles();
+    refreshList();
+    if (narrow()) setSide(false, false);
+    editor.focus();
+  }
+
+  function showPage() {
+    if (!stopBtn.hidden) stopCurrent();
+    if (S.cur) S.store.saveNow(S.cur.id).catch(() => {});
+    S.cur = null;
+    root.classList.add("on-pg");
+    refreshList();
+  }
+
+  function route() {
+    const m = location.hash.match(/^#\/p\/(.+)$/);
+    if (m) showEditor(decodeURIComponent(m[1]));
+    else showPage();
+  }
+
+  // inline rename in the bar
+  $("#pname").addEventListener("click", () => {
+    if (!S.cur) return;
+    const btn = $("#pname"), inp = document.createElement("input");
+    inp.className = "inp cs-name-in";
+    inp.maxLength = 80;
+    inp.value = S.cur.name;
+    inp.setAttribute("aria-label", "Program name");
+    btn.hidden = true;
+    btn.after(inp);
+    inp.focus();
+    inp.select();
+    let done = false;
+    const finish = save => {
+      if (done) return;
+      done = true;
+      const name = cleanName(inp.value);
+      inp.remove();
+      btn.hidden = false;
+      if (save && S.cur && name !== S.cur.name) renameProgram(S.cur.id, name).then(renderSide);
+      btn.focus();
+    };
+    inp.addEventListener("keydown", e => {
+      if (e.key === "Enter") { e.preventDefault(); finish(true); }
+      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); }
+    });
+    inp.addEventListener("blur", () => finish(true));
+  });
+
+  // ----- sidebar
+  function setSide(open, remember = true) {
+    workspace.classList.toggle("side-on", open);
+    $("#sideOpen").hidden = open;
+    if (remember && !narrow()) ls.set("pc.code.sidebar", open ? "1" : "0");
+  }
+  function renderSide() {
+    const q = sideQ.value.trim().toLowerCase(), all = S.items;
+    const rows = q ? all.filter(i => i.name.toLowerCase().includes(q)) : all.slice(0, RECENT);
+    sideQ.placeholder = `Search ${all.length} program${all.length === 1 ? "" : "s"}`;
+    $("#sideList").innerHTML = (q ? "" : `<div class="cs-side-sec">Recent</div>`) + (rows.map(r => {
+      const L = LANGS[r.lang] || LANGS.python;
+      return `<button type="button" class="cs-side-item" data-open="${esc(r.id)}" aria-current="${S.cur && S.cur.id === r.id}">
+        <span class="chip ${L.chip}">${L.short}</span><span class="t">${esc(S.cur && S.cur.id === r.id ? S.cur.name : r.name)}</span></button>`;
+    }).join("") || `<p class="cs-empty">${q ? "No programs match." : "No programs yet."}</p>`);
+    $("#sideFoot").textContent = !q && all.length > RECENT ? `Showing ${RECENT} most recent` : "";
+  }
+  sideQ.addEventListener("input", renderSide);
+  $("#sideList").addEventListener("click", e => {
+    const b = e.target.closest("[data-open]");
+    if (!b) return;
+    location.hash = "#/p/" + encodeURIComponent(b.dataset.open);
+    if (narrow()) setSide(false, false);
+  });
+  $("#sideClose").addEventListener("click", () => { setSide(false); $("#sideOpen").focus(); });
+  $("#sideOpen").addEventListener("click", () => { setSide(true); sideQ.focus(); });
+  $("#sideNew").addEventListener("click", () => {
+    setCreateOpen(true);
+    location.hash = "#/";
+    setTimeout(() => $("#newName").focus(), 0);
+  });
+  document.addEventListener("pointerdown", e => {
+    if (narrow() && workspace.classList.contains("side-on") && !side.contains(e.target) && !e.target.closest("#sideOpen")) setSide(false, false);
+  });
+  addEventListener("keydown", e => {
+    if (e.key === "Escape" && narrow() && workspace.classList.contains("side-on") && !dlg.open) { setSide(false, false); $("#sideOpen").focus(); }
+  });
+
+  // ----- Java project files: list actions
+  $("#fileList").addEventListener("click", async e => {
+    const rn = e.target.closest("[data-rename]");
+    const del = e.target.closest("[data-del]");
+    const row = e.target.closest("[data-file]");
+    if (rn) return renameFile(rn.dataset.rename);
+    if (del) return deleteFile(del.dataset.del);
+    if (row) openFile(row.dataset.file);
+  });
+  $("#fileList").addEventListener("keydown", e => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const b = e.target.closest("[data-rename],[data-del]");
+    if (!b) return;
+    e.preventDefault();
+    e.stopPropagation();
+    (b.dataset.rename ? renameFile(b.dataset.rename) : deleteFile(b.dataset.del));
+  });
+  $("#filesToggle").addEventListener("click", () => {
+    S.filesOpen = !S.filesOpen;
+    ls.set("pc.code.files", S.filesOpen ? "1" : "0");
+    renderFiles();
+  });
+  $("#fileAdd").addEventListener("click", addFile);
+  $("#fileAdd2").addEventListener("click", addFile);
+
+  async function addFile() {
+    if (!S.cur || S.cur.lang !== "java") return;
+    if (S.cur.files.length >= LIMITS.files) return ask({ title: "File limit", text: MAX_FILE_MESSAGE, cancel: false });
+    const raw = await ask({ title: "Add a class file", text: "Name it after the class: Dog.java holds public class Dog.",
+      input: "NewClass", ok: "Add" });
+    if (raw == null) return;
+    const name = cleanFileName(raw);
+    if (!name) return ask({ title: "That name won't work", text: "Use letters, digits, _ or $, ending in .java.", cancel: false });
+    if (S.cur.files.some(f => f.name === name)) return ask({ title: "Already a file", text: `${name} is already in this project.`, cancel: false });
+    syncActiveFile();
+    S.cur.files.push({ name, code: starterForClass(fileBase(name)) });
+    S.cur.files.sort((a, b) => a.name === "Main.java" ? -1 : b.name === "Main.java" ? 1 : a.name.localeCompare(b.name));
+    if (totalBytes(S.cur.files) > LIMITS.bytes) {
+      S.cur.files = S.cur.files.filter(f => f.name !== name);
+      return ask({ title: "Project is too big", text: "The files together must stay under 64 KB.", cancel: false });
+    }
+    S.filesOpen = true;
+    ls.set("pc.code.files", "1");
+    S.cur.code = S.cur.files[0].code;
+    S.store.edit(S.cur.id, { files: S.cur.files });
+    await openFile(name);
+    renderFiles();
+  }
+
+  async function renameFile(oldName) {
+    const f = S.cur && S.cur.files.find(x => x.name === oldName);
+    if (!f) return;
+    const raw = await ask({ title: "Rename file", input: fileBase(oldName), ok: "Rename" });
+    if (raw == null) return;
+    const name = cleanFileName(raw);
+    if (!name) return ask({ title: "That name won't work", text: "Use letters, digits, _ or $, ending in .java.", cancel: false });
+    if (name !== oldName && S.cur.files.some(x => x.name === name)) {
+      return ask({ title: "Already a file", text: `${name} is already in this project.`, cancel: false });
+    }
+    syncActiveFile();
+    f.code = withRenamedClass(f.code, fileBase(oldName), fileBase(name));
+    f.name = name;
+    S.cur.files.sort((a, b) => a.name === "Main.java" ? -1 : b.name === "Main.java" ? 1 : a.name.localeCompare(b.name));
+    fileStates.delete(oldName);
+    if (S.file === oldName) {
+      S.file = name;
+      editor.setState(editor.newState(f.code));
+    }
+    S.cur.code = S.cur.files[0].code;
+    S.store.edit(S.cur.id, { files: S.cur.files });
+    renderFiles();
+  }
+
+  async function deleteFile(name) {
+    if (!S.cur || S.cur.files.length < 2) {
+      return ask({ title: "Keep one file", text: "A program needs at least one file.", cancel: false });
+    }
+    const ok = await ask({ title: `Delete ${name}?`, text: "This can't be undone.", ok: "Delete" });
+    if (ok == null) return;
+    const i = S.cur.files.findIndex(f => f.name === name);
+    S.cur.files.splice(i, 1);
+    fileStates.delete(name);
+    if (S.file === name) {
+      S.file = S.cur.files[Math.min(i, S.cur.files.length - 1)].name;
+      editor.setState(fileStates.get(S.file) || editor.newState(S.cur.files.find(f => f.name === S.file).code));
+    }
+    S.cur.code = S.cur.files[0].code;
+    S.store.edit(S.cur.id, { files: S.cur.files });
+    renderFiles();
+  }
+
+  // ----- saving on the way out
+  const flush = () => { if (S.store) S.store.flush(); };
+  // The dashboard calls this before it removes the frame, which may not fire pagehide.
+  window.PCCodeFlush = flush;
+  addEventListener("pagehide", flush);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flush(); });
+
+  async function startApp() {
+    S.loading = true;
+    root.classList.add("on-pg");
+    renderPage();
+    S.store = await openStore();
+    S.store.onStatus(setSaveStatus);
+    S.loading = false;
+    S.cur = null;
+    route();
+  }
+  if (embedMode) {
+    startEmbed();
+  } else {
+    onEdit = d => {
+      if (loadingDoc || !S.cur) return;
+      if (S.cur.lang === "java") {
+        syncActiveFile();
+        S.store.edit(S.cur.id, { files: S.cur.files });
+      } else S.store.edit(S.cur.id, { code: d });
+    };
+    setSide(!narrow() && ls.get("pc.code.sidebar") !== "0", false);
+    addEventListener("hashchange", route);
+    startApp();
+  }
+}
+</script>
+</body>
+</html>

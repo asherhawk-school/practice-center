@@ -1,0 +1,644 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Study Room · Practice Center</title>
+<link rel="icon" type="image/png" href="../img/favicon.png">
+<style>
+/* The study room is standalone (it runs inside the Activities iframe), so it owns its styles.
+   It follows the dashboard's light/dark choice from localStorage, like the Java Sandbox.
+   Blend look: plain page, hairline rules, 5px corners, crest red as the only accent, no glow. */
+:root{
+  --bg:#15171A; --bg-2:#1A1D20; --panel:#1D2024; --panel-2:#24282D;
+  --line:#2B2F35; --line-2:#3A3F47; --fg:#E7E9EC; --muted:#9AA2AC; --dim:#7D8691;
+  --accent:#d71f2b; --accent-text:#ff6b72; --accent-ink:#fff; --accent-soft:rgba(215,31,43,.14);
+  --ok:#3ecf8e; --warn:#f2c14e; --bad:#ff5d6c;
+  --f-body:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,Roboto,"Helvetica Neue",Arial,sans-serif;
+  --f-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+@media (prefers-color-scheme: light){ :root:not([data-theme="dark"]){
+  --bg:#FFFFFF; --bg-2:#F6F7F8; --panel:#FFFFFF; --panel-2:#F3F4F6;
+  --line:#E4E6E9; --line-2:#C9CDD3; --fg:#1C2024; --muted:#5F6873; --dim:#6E7781;
+  --accent:#c8141f; --accent-text:#a3101a; --accent-ink:#fff; --accent-soft:rgba(200,20,31,.12);
+  --ok:#056a41; --warn:#7c5704; --bad:#a51a32;
+  color-scheme:light;
+}}
+:root[data-theme="light"]{
+  --bg:#FFFFFF; --bg-2:#F6F7F8; --panel:#FFFFFF; --panel-2:#F3F4F6;
+  --line:#E4E6E9; --line-2:#C9CDD3; --fg:#1C2024; --muted:#5F6873; --dim:#6E7781;
+  --accent:#c8141f; --accent-text:#a3101a; --accent-ink:#fff; --accent-soft:rgba(200,20,31,.12);
+  --ok:#056a41; --warn:#7c5704; --bad:#a51a32;
+  color-scheme:light;
+}
+:root[data-theme="dark"]{ color-scheme:dark; }
+
+*{box-sizing:border-box}
+html,body{min-height:100%}
+body{
+  margin:0; padding:0; color:var(--fg); background:var(--bg);
+  font:14px/1.5 var(--f-body); -webkit-font-smoothing:antialiased;
+  overflow-x:hidden;
+}
+main{max-width:760px; margin:0 auto; padding:20px 20px 64px}
+button{font:inherit; color:inherit}
+a{color:var(--accent-text); text-decoration:none}
+a:hover{text-decoration:underline}
+.mono{font-family:var(--f-mono)}
+
+/* ---------- header ---------- */
+.head{display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; margin:0 0 16px}
+.head h1{font:600 18px/1.2 var(--f-body); letter-spacing:-.01em; margin:0}
+.head .sub{color:var(--muted); font-size:13px; margin:2px 0 0}
+.head .spacer{flex:1}
+.who{font-size:13px; color:var(--muted)}
+.who b{color:var(--fg); font-weight:600}
+
+/* ---------- cards ---------- */
+.card{background:var(--panel); border:1px solid var(--line); border-radius:5px; padding:20px}
+.card + .card{margin-top:12px}
+.card h2{font:600 16px/1.3 var(--f-body); margin:0 0 6px}
+.card p.lead{color:var(--muted); margin:0 0 16px; max-width:62ch}
+.label{font:500 13px/1.2 var(--f-body); color:var(--muted)}
+
+/* ---------- buttons: outlined by default, the main action is filled ---------- */
+.btn{border:1px solid var(--accent); border-radius:4px; padding:10px 16px; font:600 15px/1.2 var(--f-body);
+  cursor:pointer; background:var(--accent); color:var(--accent-ink); transition:background .15s, border-color .15s}
+.btn:hover{background:color-mix(in srgb, var(--accent) 86%, #000); border-color:color-mix(in srgb, var(--accent) 86%, #000)}
+.btn[disabled]{opacity:.5; cursor:not-allowed}
+.btn.block{width:100%}
+.btn.ghost{background:transparent; border-color:var(--line-2); color:var(--fg); font-weight:500}
+.btn.ghost:hover{background:var(--panel-2); border-color:var(--muted)}
+.btn.small{padding:6px 12px; font-size:13px}
+.btn:focus-visible,.range:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+
+/* ---------- join ---------- */
+.join-row{display:flex; gap:10px; flex-wrap:wrap}
+.rules{margin:16px 0 0; padding:0 0 0 18px; display:grid; gap:6px; color:var(--muted); font-size:13.5px}
+.rules li::marker{color:var(--dim)}
+.err{color:var(--bad); font-size:13px; margin:10px 0 0; min-height:1em}
+.err:empty{display:none}
+
+/* ---------- timer ---------- */
+.timer{display:grid; justify-items:center; padding:4px 0 0}
+.ringwrap{position:relative; width:min(280px, 72vw); aspect-ratio:1}
+.ring{width:100%; height:100%; transform:rotate(-90deg)}
+.ring .track{fill:none; stroke:var(--line); stroke-width:6}
+.ring .bar{fill:none; stroke:var(--accent); stroke-width:6; stroke-linecap:butt; opacity:0;
+  transition:stroke-dashoffset .5s linear, opacity .3s}
+.center{position:absolute; inset:0; display:grid; place-content:center; text-align:center; gap:4px}
+.clock{font:600 clamp(40px, 10vw, 52px)/1 var(--f-mono); letter-spacing:-.02em; font-variant-numeric:tabular-nums}
+.state{font:500 13px/1.4 var(--f-body); color:var(--muted)}
+.state.live{color:var(--accent-text)}
+.state.warn{color:var(--warn)}
+.sub{font-size:12.5px; color:var(--dim); min-height:1.4em}
+.paused .ring .bar{stroke:var(--warn)}
+.paused .clock{color:var(--muted)}
+
+/* goal slider (10–90 minutes) */
+.goals{width:min(380px,100%); margin:16px auto 0}
+.goal-head{display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-bottom:6px}
+.goal-head output{font:600 15px/1 var(--f-body); color:var(--fg); font-variant-numeric:tabular-nums}
+.range{-webkit-appearance:none; appearance:none; width:100%; height:20px; margin:2px 0; cursor:pointer; background:transparent}
+.range::-webkit-slider-runnable-track{height:4px; border-radius:2px;
+  background:linear-gradient(to right, var(--accent) 0 var(--p,25%), var(--line-2) var(--p,25%) 100%)}
+.range::-webkit-slider-thumb{-webkit-appearance:none; width:16px; height:16px; margin-top:-6px; border-radius:50%;
+  background:var(--panel); border:2px solid var(--accent); cursor:grab}
+.range::-moz-range-track{height:4px; border-radius:2px;
+  background:linear-gradient(to right, var(--accent) 0 var(--p,25%), var(--line-2) var(--p,25%) 100%)}
+.range::-moz-range-thumb{width:12px; height:12px; border-radius:50%; background:var(--panel); border:2px solid var(--accent); cursor:grab}
+.goal-scale{display:flex; justify-content:space-between; color:var(--dim); font-size:12px}
+.actions{display:flex; gap:10px; justify-content:center; margin-top:16px; flex-wrap:wrap}
+.actions .btn{min-width:160px}
+.hint{margin:12px auto 0; max-width:52ch; text-align:center; color:var(--dim); font-size:12.5px}
+
+/* pause banner */
+.banner{display:flex; gap:12px; align-items:center; border-radius:5px; padding:12px 14px; margin-top:16px;
+  border:1px solid var(--line); border-left:3px solid var(--warn); background:var(--bg-2)}
+.banner .b-ic{flex:none; display:grid; place-items:center; color:var(--warn)}
+.banner b{display:block; font-size:14px; font-weight:600}
+.banner span{color:var(--muted); font-size:13px}
+.banner .btn{margin-left:auto}
+
+/* ---------- stats + history ---------- */
+.stats{display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; margin-top:12px}
+#historyCard{margin-top:12px}
+.stat{border:1px solid var(--line); background:var(--panel); border-radius:5px; padding:12px 14px}
+.stat .v{font:600 22px/1.1 var(--f-body); font-variant-numeric:tabular-nums}
+.stat .k{font-size:13px; color:var(--muted); margin-top:4px}
+.hist{list-style:none; margin:4px 0 0; padding:0}
+.hist li{display:flex; align-items:center; gap:12px; padding:10px 0; border-top:1px solid var(--line); font-size:13.5px}
+.hist li:first-child{border-top:0}
+.hist .m{font-family:var(--f-mono); font-variant-numeric:tabular-nums}
+.hist .d{color:var(--dim); font-size:12.5px}
+.hist .r{margin-left:auto; display:flex; align-items:center; gap:8px}
+.pill{font:500 12px/1 var(--f-body); padding:4px 7px; border-radius:4px; border:1px solid currentColor}
+.pill.pending{color:var(--warn)}
+.pill.approved{color:var(--ok)}
+.pill.rejected{color:var(--bad)}
+.empty{color:var(--dim); font-size:13px; padding:8px 0 0; margin:0}
+
+/* ---------- check-in ---------- */
+.modal{position:fixed; inset:0; z-index:50; display:grid; place-items:center; padding:24px; background:rgb(0 0 0 / .35)}
+.modal[hidden]{display:none}
+.check{width:min(400px, 100%); background:var(--panel); border:1px solid var(--line); border-radius:5px;
+  padding:22px; text-align:center}
+.check .k{font:500 13px/1 var(--f-body); color:var(--accent-text)}
+.check h3{font:600 20px/1.2 var(--f-body); margin:8px 0 6px}
+.check p{color:var(--muted); font-size:13.5px; margin:0 0 16px}
+.check .bar{height:4px; border-radius:2px; background:var(--line); overflow:hidden; margin:0 0 16px}
+.check .bar i{display:block; height:100%; width:100%; background:var(--accent); transform-origin:left;
+  transition:transform .25s linear}
+.check .btn{width:100%}
+
+/* ---------- toast ---------- */
+.toast{position:fixed; left:50%; bottom:24px; transform:translateX(-50%); z-index:60; max-width:min(420px, calc(100% - 32px));
+  background:var(--panel); border:1px solid var(--line); color:var(--fg); border-radius:5px; padding:10px 14px;
+  font-size:13.5px; opacity:0; pointer-events:none; transition:opacity .2s}
+.toast.on{opacity:1}
+.toast.bad{border-left:3px solid var(--bad)}
+
+[hidden]{display:none !important}
+@media (max-width:520px){
+  main{padding:14px 12px 52px}
+  .card{padding:16px 14px}
+  .stats{gap:8px}
+  .stat{padding:10px 11px}
+  .stat .v{font-size:19px}
+  .hist .d{display:none}
+}
+</style>
+</head>
+<body>
+<main>
+  <header class="head">
+    <div>
+      <h1>Study Room</h1>
+    </div>
+    <span class="spacer"></span>
+  </header>
+
+  <!-- timer -->
+  <section class="card" id="timerCard">
+    <div class="timer" id="timer">
+      <div class="ringwrap">
+        <svg class="ring" viewBox="0 0 220 220" aria-hidden="true">
+          <circle class="track" cx="110" cy="110" r="96"/>
+          <circle class="bar" id="bar" cx="110" cy="110" r="96" stroke-dasharray="603.19" stroke-dashoffset="603.19"/>
+        </svg>
+        <div class="center">
+          <div class="clock" id="clock">00:00</div>
+          <div class="state" id="state" aria-live="polite">Ready</div>
+          <div class="sub" id="sub"></div>
+        </div>
+      </div>
+      <div class="goals" id="goals">
+        <div class="goal-head"><span class="label">Session goal</span><output id="goalOut" for="goalRange">25 min</output></div>
+        <input class="range" id="goalRange" type="range" min="10" max="90" step="1" value="25" aria-label="Session goal in minutes">
+        <div class="goal-scale" aria-hidden="true"><span>10 min</span><span>90 min</span></div>
+      </div>
+      <div class="actions">
+        <button class="btn" id="startBtn" type="button">Start focus</button>
+        <button class="btn ghost" id="stopBtn" type="button" hidden>End session</button>
+      </div>
+      <p class="hint" id="hint">Set a goal, then start. The timer can't run in the background.</p>
+    </div>
+    <ul class="rules">
+      <li>The clock stops the moment you switch tabs, minimise the window or leave the page.</li>
+      <li>Every 5 minutes it checks that someone is actually here. Miss it and the session pauses, and those 5 minutes don't pay.</li>
+      <li id="ruleMin">Sessions under 10 minutes earn nothing.</li>
+      <li id="ruleRate"></li>
+    </ul>
+    <div class="banner" id="pauseBanner" hidden>
+      <span class="b-ic" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6v12M15 6v12"/></svg></span>
+      <div><b id="pauseTitle">Paused</b><span id="pauseText">You left the page, so the clock stopped.</span></div>
+      <button class="btn small" id="resumeBtn" type="button">Resume</button>
+    </div>
+  </section>
+
+  <!-- summary after a session -->
+  <section class="card" id="doneCard" hidden>
+    <h2 id="doneTitle">Session saved</h2>
+    <p class="lead" id="doneText"></p>
+    <div class="actions" style="justify-content:flex-start">
+      <button class="btn" id="againBtn" type="button">Study again</button>
+      <button class="btn ghost" id="historyBtn" type="button">See my sessions</button>
+    </div>
+  </section>
+
+  <!-- stats -->
+  <section class="stats" id="stats" hidden>
+    <div class="stat"><div class="v" id="stToday">0</div><div class="k">Today</div></div>
+    <div class="stat"><div class="v" id="stStreak">0</div><div class="k">Day streak</div></div>
+    <div class="stat"><div class="v" id="stWeek">0</div><div class="k">This week</div></div>
+  </section>
+
+  <section class="card" id="historyCard" hidden>
+    <h2>My sessions</h2>
+    <ul class="hist" id="hist"></ul>
+    <p class="empty" id="histEmpty" hidden>No sessions yet. Your first focused 10 minutes will show up here.</p>
+  </section>
+</main>
+
+<!-- check-in -->
+<div class="modal" id="checkIn" hidden>
+  <div class="check" role="dialog" aria-modal="true" aria-labelledby="ciTitle">
+    <div class="k">Focus check</div>
+    <h3 id="ciTitle">Still studying?</h3>
+    <p>Answer within a few seconds or the clock pauses. This is how a timer proves someone is really here.</p>
+    <div class="bar"><i id="ciBar"></i></div>
+    <button class="btn" id="ciBtn" type="button">I'm here</button>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script src="../server/math.js"></script>
+<script src="../server/fsrs.js"></script>
+<script src="../server/server.js"></script>
+<script src="../server/api.js"></script>
+<script>
+(() => {
+  "use strict";
+
+  // ---------- theme (the dashboard stores its choice in localStorage) ----------
+  const root = document.documentElement;
+  const readTheme = () => { try { const t = localStorage.getItem("pc.theme"); if (t === "light" || t === "dark") return t; } catch (e) {} return ""; };
+  const applyTheme = () => { const t = readTheme(); t ? root.dataset.theme = t : delete root.dataset.theme; };
+  applyTheme();
+  addEventListener("storage", e => { if (e.key === "pc.theme") applyTheme(); });
+  matchMedia("(prefers-color-scheme: light)").addEventListener?.("change", applyTheme);
+
+  // ---------- helpers ----------
+  const $ = s => document.querySelector(s);
+  const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
+  const pad = n => String(n).padStart(2, "0");
+  const clock = s => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+    return h ? `${h}:${pad(m)}:${pad(x)}` : `${pad(m)}:${pad(x)}`; };
+  const todayISO = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+  const dayISO = d => new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+  const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  const prettyDate = iso => { if (!iso) return ""; const [, m, d] = iso.split("-").map(Number); return `${MON[m - 1]} ${d}`; };
+
+  let toastTimer = 0;
+  function toast(text, bad) {
+    const el = $("#toast");
+    el.textContent = text;
+    el.classList.toggle("bad", !!bad);
+    el.classList.add("on");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("on"), 3600);
+  }
+
+  async function api(path, body, csrf) {
+    const res = await fetch(path, {
+      method: "POST", cache: "no-store", credentials: "same-origin",
+      headers: Object.assign({ "Content-Type": "application/json" }, csrf ? { "X-PC": "1" } : {}),
+      body: JSON.stringify(body || {}),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { const err = new Error(data.error || `Request failed (${res.status}).`); err.data = data; err.status = res.status; throw err; }
+    return data;
+  }
+  async function getJSON(path) {
+    const res = await fetch(path, { cache: "no-store", credentials: "same-origin" });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Request failed (${res.status}).`);
+    return data;
+  }
+  const post = (path, body, csrf) => api(path, body, csrf);
+
+  // ---------- state ----------
+  const S = {
+    token: null, running: false, busy: false, ending: false,
+    paused: false, reason: null, seconds: 0, markBase: 0, markAt: 0,
+    goal: 1500, checks: 0, missed: 0, pauses: 0, min: 600, max: 10800,
+    checkIn: false, checkDeadline: 0,
+    pingMs: 20000, pingTimer: 0, tickTimer: 0, pingBusy: false, ciTimer: 0,
+  };
+  const goalKey = "pc.study.goal";
+  { const g = +lsGet(goalKey); if (g >= 600 && g <= 5400) S.goal = g; }
+
+  const CIRC = 2 * Math.PI * 96;
+
+  function syncGoalUI() {
+    const min = Math.max(10, Math.min(90, Math.round(S.goal / 60)));
+    const range = $("#goalRange");
+    if (range){
+      if (+range.value !== min) range.value = String(min);
+      range.style.setProperty("--p", `${((min - 10) / 80) * 100}%`);
+    }
+    const out = $("#goalOut");
+    if (out) out.textContent = `${min} min`;
+  }
+
+  function liveSeconds() {
+    if (!S.running) return S.seconds;
+    if (S.paused) return S.markBase;
+    return Math.min(S.max, S.markBase + (Date.now() - S.markAt) / 1000);
+  }
+
+  // ---------- rendering ----------
+  function render() {
+    const secs = liveSeconds();
+    $("#clock").textContent = clock(secs);
+    syncGoalUI();
+    const prg = Math.min(1, secs / Math.max(60, S.goal));
+    $("#bar").style.strokeDashoffset = String(CIRC * (1 - prg));
+    $("#bar").style.opacity = prg > 0 ? "1" : "0";
+    $("#timer").classList.toggle("paused", S.paused);
+    $("#goals").hidden = S.running;
+    $("#startBtn").hidden = S.running;
+    $("#stopBtn").hidden = !S.running;
+    $("#startBtn").disabled = S.busy;
+    $("#startBtn").textContent = S.busy ? "Starting…" : "Start focus";
+
+    const state = $("#state");
+    state.className = "state";
+    if (S.paused) {
+      state.textContent = "Paused";
+      state.classList.add("warn");
+      $("#sub").textContent = S.reason === "check" ? "A check-in was missed." : "The clock only runs while this page is in front.";
+    } else if (S.running) {
+      state.textContent = "Focused";
+      state.classList.add("live");
+      const left = Math.max(0, S.goal - secs);
+      $("#sub").textContent = secs < S.goal ? `${clock(left)} to your ${Math.round(S.goal / 60)}-min goal` : "Past your goal — keep going if you like";
+    } else {
+      state.textContent = "Ready";
+      $("#sub").textContent = "";
+    }
+
+    $("#pauseBanner").hidden = !(S.running && S.paused);
+    if (S.paused) {
+      $("#pauseTitle").textContent = S.reason === "check" ? "Check-in missed" : S.reason === "gap" ? "Connection paused" : "You left the page";
+      $("#pauseText").textContent = S.reason === "check"
+        ? "The clock stopped when the check-in went unanswered."
+        : "Nothing is being counted while the page is out of view.";
+    }
+    $("#hint").textContent = S.running
+      ? "Leave this page and the clock stops. Ending the session pays its coins."
+      : "Set a goal, then start. The timer can't run in the background.";
+  }
+
+  function apply(view) {
+    if (typeof view.seconds === "number") { S.markBase = view.seconds; S.markAt = Date.now(); S.seconds = view.seconds; }
+    if (typeof view.paused === "boolean") S.paused = view.paused;
+    S.reason = view.reason || null;
+    if (typeof view.checks === "number") S.checks = view.checks;
+    if (typeof view.missed === "number") S.missed = view.missed;
+    if (typeof view.pauses === "number") S.pauses = view.pauses;
+    if (typeof view.min_seconds === "number") S.min = view.min_seconds;
+    if (typeof view.max_seconds === "number") S.max = view.max_seconds;
+    if (typeof view.ping === "number") S.pingMs = view.ping;
+    if (typeof view.check_in === "boolean") S.checkIn = view.check_in;
+    if (typeof view.check_left === "number") S.checkDeadline = Date.now() + view.check_left * 1000;
+    if (S.checkIn && !S.paused) openCheckIn(); else closeCheckIn();
+    if (S.paused) stopPing(); else if (S.running) startPing();
+    render();
+  }
+
+  // ---------- session ----------
+  function startTicking() {
+    clearInterval(S.tickTimer);
+    S.tickTimer = setInterval(render, 500);
+  }
+
+  function startPing() {
+    if (S.pingTimer) return;
+    S.pingTimer = setInterval(ping, Math.max(10, S.pingMs) * 1000);
+  }
+  function stopPing() { clearInterval(S.pingTimer); S.pingTimer = 0; }
+
+  async function ping() {
+    if (!S.running || !S.token || S.pingBusy) return;
+    if (document.hidden) { pause("left"); return; }
+    S.pingBusy = true;
+    try {
+      const view = await post("/api/study/ping", { token: S.token }, true);
+      apply(view);
+    } catch (err) {
+      if (err.status === 410) endLocally("The session ended. Start a new one when you're ready.");
+      else if (!err.status) { /* a blip: the next ping retries, the server's gap rule protects us */ }
+      else toast(err.message, true);
+    } finally { S.pingBusy = false; }
+  }
+
+  async function start() {
+    if (S.busy || S.running) return;
+    S.busy = true; render();
+    try {
+      const view = await post("/api/study/start", {}, true);
+      S.token = view.token;
+      S.running = true; S.ending = false;
+      S.markBase = view.seconds || 0; S.markAt = Date.now(); S.seconds = S.markBase;
+      apply(view);
+      startTicking();
+      startPing();
+      $("#doneCard").hidden = true;
+      toast("Focused time started.");
+    } catch (err) {
+      toast(err.message, true);
+    } finally { S.busy = false; render(); }
+  }
+
+  async function pause(reason) {
+    if (!S.running || S.paused) return;
+    const secs = liveSeconds();
+    S.paused = true;
+    S.reason = reason || "left";
+    S.markBase = secs;
+    S.markAt = Date.now();
+    stopPing();
+    closeCheckIn();
+    render();
+    if (S.token) {
+      // keepalive: the server should stop the clock even if we are unloading
+      try { await fetch("/api/study/pause", { method: "POST", cache: "no-store", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: S.token }), keepalive: true }); } catch (e) {}
+    }
+  }
+
+  async function resume() {
+    if (!S.running || !S.token || S.busy) return;
+    S.busy = true;
+    try {
+      const view = await post("/api/study/resume", { token: S.token }, true);
+      S.paused = false;
+      apply(view);
+      startTicking();
+      startPing();
+    } catch (err) {
+      if (err.status === 410) endLocally("That session expired. Start a new one.");
+      else toast(err.message, true);
+    } finally { S.busy = false; render(); }
+  }
+
+  function endLocally(message) {
+    S.running = false; S.paused = false; S.token = null; S.seconds = 0; S.markBase = 0;
+    stopPing(); clearInterval(S.tickTimer); closeCheckIn();
+    if (message) toast(message);
+    render();
+  }
+
+  async function stop(silent) {
+    if (!S.running || S.ending) return;
+    S.ending = true;
+    const token = S.token;
+    const secs = liveSeconds();
+    try {
+      const data = await post("/api/study/stop", { token, date: todayISO() });
+      S.running = false; S.paused = false; S.token = null;
+      stopPing(); clearInterval(S.tickTimer); closeCheckIn();
+      S.checkIn = false;
+      if (data.saved) {
+        if (!silent) {
+          $("#doneCard").hidden = false;
+          $("#doneTitle").textContent = `Saved · ${Math.round(data.minutes)} focused minutes`;
+          $("#doneText").textContent = data.suggested
+            ? `+${data.suggested} coins.`
+            : "No check-in was confirmed, so there are no coins this time. Still a real session — nice work.";
+        }
+        toast(`Session saved · ${Math.round(data.minutes)} min`);
+      } else if (!silent) {
+        $("#doneCard").hidden = false;
+        $("#doneTitle").textContent = "Too short to count";
+        $("#doneText").textContent = `You focused ${Math.round(secs)} seconds. Sessions need ${Math.round(data.need_seconds / 60)} minutes before they can earn coins.`;
+      }
+      S.seconds = 0; S.markBase = 0;
+      render();
+      loadHistory();
+    } catch (err) {
+      if (err.status === 410) { endLocally(); }
+      else toast(err.message, true);
+    } finally { S.ending = false; }
+  }
+
+  // ---------- check-in ----------
+  function openCheckIn() {
+    if (!$("#checkIn").hidden) return;
+    $("#checkIn").hidden = false;
+    $("#ciBar").style.transform = "scaleX(1)";
+    clearInterval(S.ciTimer);
+    S.ciTimer = setInterval(() => {
+      const left = Math.max(0, S.checkDeadline - Date.now());
+      $("#ciBar").style.transform = `scaleX(${left / 45000})`;
+      if (left <= 0) { closeCheckIn(); ping(); }
+    }, 120);
+    $("#ciBtn").focus({ preventScroll: true });
+  }
+  function closeCheckIn() { clearInterval(S.ciTimer); S.ciTimer = 0; $("#checkIn").hidden = true; }
+
+  async function answerCheckIn() {
+    if (!S.token) return;
+    $("#ciBtn").disabled = true;
+    try {
+      const view = await post("/api/study/check", { token: S.token }, true);
+      S.checkIn = false; closeCheckIn();
+      apply(view);
+      if (S.paused) toast("You answered too late, so the clock paused. Press Resume to carry on.", true);
+    } catch (err) {
+      if (err.status === 410) endLocally("That session expired. Start a new one.");
+      else toast(err.message, true);
+    } finally { $("#ciBtn").disabled = false; }
+  }
+
+  // ---------- rules ----------
+  async function loadConfig() {
+    const cfg = await getJSON("/api/study/config");
+    $("#ruleMin").textContent = `Sessions under ${cfg.min_minutes} minutes earn nothing.`;
+    $("#ruleRate").textContent = `${cfg.points_per_5} coins per confirmed 5 minutes, up to ${cfg.points_max} a session and ${cfg.daily_points_max} a day.`;
+  }
+
+  // ---------- history ----------
+  function streakOf(dates) {    const have = new Set(dates);
+    const d = new Date();
+    let n = 0;
+    // today not being logged yet doesn't break yesterday's streak
+    if (!have.has(dayISO(d))) d.setDate(d.getDate() - 1);
+    while (have.has(dayISO(d)) && n < 500) { n++; d.setDate(d.getDate() - 1); }
+    return n;
+  }
+
+  async function loadHistory() {
+    try {
+      const data = await getJSON("/api/study/history");
+      const rows = data.sessions || [];
+      const good = rows;
+      const today = todayISO();
+      const weekAgo = new Date(); weekAgo.setDate(weekAgo.getDate() - 6);
+      const todayMin = good.filter(s => s.date === today).reduce((a, s) => a + (+s.minutes || 0), 0);
+      const weekMin = good.filter(s => s.date && s.date >= dayISO(weekAgo)).reduce((a, s) => a + (+s.minutes || 0), 0);
+      $("#stToday").textContent = Math.round(todayMin);
+      $("#stWeek").textContent = Math.round(weekMin);
+      $("#stStreak").textContent = streakOf(good.map(s => s.date).filter(Boolean));
+      $("#stats").hidden = false;
+      $("#historyCard").hidden = false;
+
+      $("#hist").innerHTML = rows.slice(0, 10).map(s => {
+        return `<li><span class="m">${Math.round(s.minutes || 0)} min</span>
+          <span class="d">${prettyDate(s.date)}</span>
+          <span class="r"><b class="mono" style="min-width:40px;text-align:right">${s.points ? `+${s.points}` : "—"}</b></span></li>`;
+      }).join("");
+      $("#histEmpty").hidden = rows.length > 0;
+    } catch (e) { /* history is a nice-to-have; the timer still works */ }
+  }
+
+  // ---------- wiring ----------
+  $("#goalRange").addEventListener("input", e => {
+    const min = Math.max(10, Math.min(90, Math.round(+e.target.value) || 25));
+    S.goal = min * 60;
+    lsSet(goalKey, String(S.goal));
+    syncGoalUI();
+    render();
+  });
+
+  $("#startBtn").addEventListener("click", start);
+  $("#stopBtn").addEventListener("click", () => stop(false));
+  $("#resumeBtn").addEventListener("click", resume);
+  $("#ciBtn").addEventListener("click", answerCheckIn);
+
+  $("#againBtn").addEventListener("click", () => { $("#doneCard").hidden = true; start(); });
+  $("#historyBtn").addEventListener("click", () => {
+    $("#historyCard").hidden = false;
+    $("#historyCard").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+
+  // Leaving the page is leaving the session: pause immediately, and stop when the document goes away.
+  document.addEventListener("visibilitychange", () => { if (document.hidden) pause("left"); });
+  addEventListener("pagehide", () => {
+    if (S.running && S.token && navigator.sendBeacon) {
+      const blob = new Blob([JSON.stringify({ token: S.token, date: todayISO() })], { type: "application/json" });
+      navigator.sendBeacon("/api/study/stop", blob);
+      S.running = false;
+    }
+  });
+
+  let blurTimer = 0;
+  addEventListener("blur", () => {
+    clearTimeout(blurTimer);
+    blurTimer = setTimeout(() => { if (!document.hasFocus() && !document.hidden) pause("left"); }, 2500);
+  });
+  addEventListener("focus", () => clearTimeout(blurTimer));
+
+  // The dashboard removes this iframe when another tab is chosen; pagehide may not fire for that,
+  // so app.js sends a message first.
+  addEventListener("message", e => {
+    if (e.origin === location.origin && e.data && e.data.type === "pc-study-stop" && S.running) {
+      try { navigator.sendBeacon("/api/study/stop", new Blob([JSON.stringify({ token: S.token, date: todayISO() })], { type: "application/json" })); } catch (err) {}
+      S.running = false; stopPing(); closeCheckIn();
+    }
+  });
+
+  // ---------- boot ----------
+  render();
+  syncGoalUI();
+  loadConfig();
+  loadHistory();
+  $("#startBtn").focus({ preventScroll: true });
+})();
+</script>
+</body>
+</html>
