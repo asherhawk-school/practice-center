@@ -83,7 +83,7 @@ function renderStandings(v){
     <div class="panel-h"><h2>Recent elo</h2></div>
     <div class="feed">${recent.map(a => { const d = dParts(a.date), ents = Object.values(a.entries); return `<div>
       <span class="d">${d.m}<br>${d.d}</span><span style="min-width:0"><b>${esc(a.label)}</b><span>${ents.length} member${ents.length === 1 ? "" : "s"}</span></span>
-      <span class="p num">+${fmt(ents.reduce((s, x) => s + x, 0))}</span></div>`; }).join("")}</div></div>` : "";
+      ${(sum => `<span class="p num"${sum < 0 ? ' style="color:var(--bad)"' : ""}>${sum < 0 ? "−" : "+"}${fmt(Math.abs(sum))}</span>`)(ents.reduce((s, x) => s + x, 0))}</div>`; }).join("")}</div></div>` : "";
   const counts = C.TIERS.map(t => ({ t, n: R.filter(r => C.tierOf(r.pts) === t).length })), maxC = Math.max(1, ...counts.map(c => c.n));
   const spread = `<div class="panel spot">
     <div class="panel-h"><h2>Rank spread</h2></div>
