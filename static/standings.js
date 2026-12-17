@@ -127,17 +127,24 @@ function renderAdmin(v){
   const doc = C.doc, t = C.totals(doc), ed = A.edit && doc.awards.find(a => a.id === A.edit);
   if (A.edit && !ed) A.edit = null;
   A.seen = doc.v;
-  const val = id => ed && id in ed.entries ? ed.entries[id] : "";
+  // Like the original Award elo form: tick who gets it; everyone ticked gets "Elo each" unless their own box says otherwise.
+  const vals = ed ? Object.values(ed.entries) : [], each = ed ? mostCommon(vals) : 100;
   const giving = doc.members.filter(m => !m.alumni || (ed && m.id in ed.entries));
+  const [, mo, dy] = today().split("-").map(Number);
   const log = [...doc.awards].sort((a, b) => (b.date || "").localeCompare(a.date || "") || b.id.localeCompare(a.id));
   v.innerHTML = `<div class="panel-h"><h2>Admin</h2><span class="label" id="adState">${stateText()}</span><button class="btn ghost sm" type="button" data-ad="lock">Lock</button></div>
     <section class="panel ac-card"><form id="adAward"><h3>${ed ? "Edit elo" : "Give elo"}</h3>
-      <div class="ad-fields"><input class="input" name="label" maxlength="80" placeholder="What it's for" aria-label="What it's for" required value="${esc(ed ? ed.label : "")}">
-        <select class="input" name="category" aria-label="Category">${C.CATS.map(c => `<option${(ed ? ed.category : "Weekly meeting") === c ? " selected" : ""}>${c}</option>`).join("")}</select>
-        <input class="input" type="date" name="date" aria-label="Date" value="${esc(ed ? ed.date || "" : today())}"></div>
-      <div class="ad-same"><input class="input" type="number" step="any" id="adSame" placeholder="Same for all" aria-label="Elo for everyone"><button class="btn ghost sm" type="button" data-ad="fill">Fill in</button><button class="btn ghost sm" type="button" data-ad="clear">Clear</button></div>
-      <div class="ad-grid">${giving.map(m => `<label class="ad-m"><span>${esc(m.name)}${m.staff ? " <i>Lead</i>" : ""}</span><input class="input" type="number" step="any" name="e:${esc(m.id)}" value="${val(m.id)}" aria-label="Elo for ${esc(m.name)}"></label>`).join("")}</div>
-      <div class="ac-acts"><button class="btn sm" type="submit">${ed ? "Save changes" : "Give elo"}</button>${ed ? `<button class="btn ghost sm" type="button" data-ad="cancel">Cancel</button>` : ""}</div></form></section>
+      <div class="fields">
+        <div class="field full"><label class="label" for="adLabel">Entry name</label><input class="input" id="adLabel" name="label" maxlength="80" required value="${esc(ed ? ed.label : `Week of ${mo}/${dy}`)}"></div>
+        <div class="field"><label class="label" for="adDate">Date</label><input class="input" type="date" id="adDate" name="date" value="${esc(ed ? ed.date || "" : today())}"></div>
+        <div class="field"><label class="label" for="adCat">Category</label><select class="input" id="adCat" name="category">${C.CATS.map(c => `<option${(ed ? ed.category : "Weekly meeting") === c ? " selected" : ""}>${c}</option>`).join("")}</select></div>
+        <div class="field full"><label class="label" for="adAmt">Elo each</label><input class="input num" type="number" step="any" id="adAmt" name="amt" value="${each}">
+          <div class="presets">${[100, 175, 250, 500, -100].map(x => `<button type="button" class="chip" data-ad="preset" data-v="${x}">${x < 0 ? "−" + -x : x}</button>`).join("")}</div></div>
+      </div>
+      <div class="ad-pickh"><span class="label">Members</span><div><button type="button" class="chip" data-ad="all">All</button><button type="button" class="chip" data-ad="none">None</button></div></div>
+      <div class="picklist">${giving.map(m => { const on = ed ? m.id in ed.entries : true, own = ed && on && ed.entries[m.id] !== each ? ed.entries[m.id] : "";
+        return `<label class="pick"><input type="checkbox" name="c:${esc(m.id)}"${on ? " checked" : ""}>${m.staff ? `<span></span>` : badge(C.tierOf(t.get(m.id) || 0), 24)}<span>${esc(m.name)}${m.staff ? " <i>Lead</i>" : ""}</span><input class="input num" type="number" step="any" name="e:${esc(m.id)}" value="${own}" placeholder="${each}" aria-label="Elo for ${esc(m.name)}"></label>`; }).join("")}</div>
+      <div class="m-foot"><span class="sum" id="adSum"></span><div class="ac-acts">${ed ? `<button class="btn ghost sm" type="button" data-ad="cancel">Cancel</button>` : ""}<button class="btn sm" type="submit">${ed ? "Save changes" : "Give elo"}</button></div></div></form></section>
     <section class="panel ac-card"><h3>Elo log</h3>
       <ul class="ad-log">${log.map(a => { const e = Object.values(a.entries), sum = e.reduce((s, x) => s + x, 0); return `<li${a.id === A.edit ? ' class="on"' : ""}>
         <span class="d">${dLabel(a.date)}</span><div><b>${esc(a.label)}</b><span>${esc(a.category)} · ${e.length} member${e.length === 1 ? "" : "s"} · ${sum < 0 ? "−" : "+"}${fmt(Math.abs(sum))}</span></div>
@@ -149,12 +156,30 @@ function renderAdmin(v){
         <button class="btn ghost sm" type="button" data-ad="rm" data-id="${esc(m.id)}">Remove</button></div>`).join("")}</div>
       <div class="ac-acts"><button class="btn sm" type="submit">Save members</button></div></form>
       <form class="ac-row ad-add" id="adAdd"><input class="input" id="adNew" maxlength="60" placeholder="New member's name" aria-label="New member's name" required><button class="btn ghost sm" type="submit">Add member</button></form></section>`;
+  sumUp();
 }
 /* Every change publishes the whole standings again, signed. */
 async function publish(change, done){
   try { await C.save({ ...C.doc, ...change }); if (done) UI().toast(done); }
   catch (e) { UI().toast(e.message, true); }
   render($("#v-admin"));
+}
+const mostCommon = list => { const n = new Map(); let best = list[0] ?? 100; for (const x of list) { n.set(x, (n.get(x) || 0) + 1); if (n.get(x) > (n.get(best) || 0)) best = x; } return best; };
+/* Who is ticked, and how much each gets: their own box, or "Elo each". */
+function picked(f){
+  const each = Number(f.amt.value) || 0, entries = {};
+  for (const c of f.querySelectorAll('input[name^="c:"]')) {
+    if (!c.checked) continue;
+    const id = c.name.slice(2), own = f[`e:${id}`].value.trim(), p = own === "" ? each : Number(own);
+    if (p && Number.isFinite(p)) entries[id] = p;
+  }
+  return entries;
+}
+function sumUp(){
+  const f = $("#adAward"); if (!f) return;
+  const e = Object.values(picked(f)), tot = e.reduce((s, x) => s + x, 0);
+  f.querySelectorAll('input[name^="e:"]').forEach(i => { i.placeholder = f.amt.value; });
+  $("#adSum").textContent = `${e.length} member${e.length === 1 ? "" : "s"} · ${tot < 0 ? "−" : ""}${fmt(Math.abs(tot))} elo`;
 }
 function confirm(title, text, yes, run){
   UI().openModal(`<h2>${title}</h2><p>${text}</p><div class="m-foot"><button class="btn ghost" type="button" data-no>Cancel</button><button class="btn danger" type="button" data-yes>${yes}</button></div>`);
@@ -171,13 +196,13 @@ function confirm(title, text, yes, run){
       try { await C.unlock($("#adPass").value); render(v); }
       catch (err) { $("#adErr").textContent = err.message; b.disabled = false; b.textContent = "Unlock"; }
     } else if (f.id === "adAward"){
-      const entries = {};
-      for (const inp of f.querySelectorAll('input[name^="e:"]')) { const p = inp.value.trim() === "" ? 0 : Number(inp.value); if (p) entries[inp.name.slice(2)] = p; }
-      if (!Object.keys(entries).length) return UI().toast("Give at least one member some elo.", true);
+      const entries = picked(f);
+      if (!Object.keys(entries).length) return UI().toast("Tick at least one member, with an amount that isn't 0.", true);
       const award = { id: A.edit || newId("a"), label: f.label.value.trim(), category: f.category.value, date: f.date.value || null, entries };
       const awards = A.edit ? doc.awards.map(a => a.id === A.edit ? award : a) : [...doc.awards, award];
       const n = Object.keys(entries).length, was = A.edit; A.edit = null;
-      publish({ awards }, was ? "Saved" : `Gave elo to ${n} member${n === 1 ? "" : "s"}`);
+      const took = Object.values(entries).every(x => x < 0);
+      publish({ awards }, was ? "Saved" : `${took ? "Took elo from" : "Gave elo to"} ${n} member${n === 1 ? "" : "s"}`);
     } else if (f.id === "adMembers"){
       const members = doc.members.map(m => ({ id: m.id, name: f[`n:${m.id}`].value.trim(), ...(f[`s:${m.id}`].checked ? { staff: true } : {}), ...(f[`a:${m.id}`].checked ? { alumni: true } : {}) }));
       if (members.some(m => !m.name)) return UI().toast("Every member needs a name.", true);
@@ -187,11 +212,19 @@ function confirm(title, text, yes, run){
       publish({ members: [...doc.members, { id: newId("m"), name }] }, `Added ${name}`);
     }
   });
+  v.addEventListener("input", e => {
+    if (!e.target.closest("#adAward")) return;
+    // Typing someone's own amount ticks them.
+    if (e.target.name?.startsWith("e:") && e.target.value !== "") e.target.closest(".pick").querySelector('input[type="checkbox"]').checked = true;
+    sumUp();
+  });
+  v.addEventListener("change", e => { if (e.target.closest("#adAward")) sumUp(); });
   v.addEventListener("click", e => {
     const b = e.target.closest("[data-ad]"); if (!b) return;
     const act = b.dataset.ad, id = b.dataset.id, doc = C.doc;
     if (act === "lock") { C.lock(); A.edit = null; render(v); }
-    else if (act === "fill" || act === "clear") { const x = act === "fill" ? $("#adSame").value : ""; v.querySelectorAll('#adAward input[name^="e:"]').forEach(i => { i.value = x; }); }
+    else if (act === "preset") { $("#adAmt").value = b.dataset.v; sumUp(); }
+    else if (act === "all" || act === "none") { v.querySelectorAll('#adAward input[name^="c:"]').forEach(c => { c.checked = act === "all"; }); sumUp(); }
     else if (act === "edit") { A.edit = id; render(v); $("#adAward").scrollIntoView({ block: "start", behavior: "smooth" }); }
     else if (act === "cancel") { A.edit = null; render(v); }
     else if (act === "del") {
