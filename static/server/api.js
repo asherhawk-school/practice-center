@@ -27,7 +27,7 @@
   window.PCCourses = {
     list: () => api("GET", "/api/public/courses"),
     progress: (id) => api("GET", `/api/courses/${E(id)}/progress`),
-    answer: (id, block, qi, answer) => api("POST", `/api/courses/${E(id)}/answer`, { block, qi, answer }),
+    answer: (id, block, qi, answer, how) => api("POST", `/api/courses/${E(id)}/answer`, { block, qi, answer, ...(how || {}) }),
   };
   window.PCReview = {
     summary: () => api("GET", "/api/review/summary"),

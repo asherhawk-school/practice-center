@@ -118,6 +118,7 @@
     rv: { summary: null, at: 0, busy: false },   // Review: the member's due counts per course and unit
     streak: new Map(),    // "<member>:<course>" -> {days, today, count}, from the server
     session: null,        // a running review: {items, i, streak, right, marked}
+    sig: new Map(), shown: new Map(), activeQ: null,   // the anti-cheat: how each answer was given, and when its question appeared
   };
   /* An answer to a new or due question moves its level; the rest is practice. Coins are never promised on the page. */
   const memberId = () => ui().S.member?.id || null;
@@ -140,7 +141,106 @@
       if (state.courseId === c.id) render(view());
     } catch (e) { state.progressFor = ""; }
   }
-  async function answerQuestion(c, blockId, qi, answer, el) {
+  /* The anti-cheat, as on the original site. While a question is being worked on, the page notes how: pointer moves
+     and keys, the tab hidden (another tab or app), the window unfocused while still showing (Google Lens, Circle to
+     Search, a screenshot tool, the address bar), a side panel opening (Lens results narrow the page while the window
+     keeps its size), a right-click on it (where "Search with Google Lens" lives), copying it, or a screenshot
+     shortcut. Each event counts once, on the question being worked on: the card last touched, else the first
+     unanswered one on screen. It goes along with the answer (static/server/cheat.js scores it); nothing is shown to
+     the member. Right-click, copy and drag are turned off on question cards. A phone camera can't be seen. */
+  const SIG_COUNTS = ["away", "blur", "outms", "panel", "ctx", "copy", "shot"];
+  function sigBump(key, field, n = 1) {
+    const s = state.sig.get(key) || { moves: 0, keys: 0 };
+    s[field] = (s[field] || 0) + n;
+    state.sig.set(key, s);
+  }
+  function sigFor(key, ev) {
+    const n = state.sig.get(key) || { moves: 0, keys: 0 };
+    const extra = Object.fromEntries(SIG_COUNTS.filter((k) => n[k]).map((k) => [k, n[k]]));
+    return { trusted: !!ev?.isTrusted, moves: n.moves, keys: n.keys, vis: !document.hidden, wd: !!navigator.webdriver, ...extra };
+  }
+  const cardKeyOf = (node) => {
+    const el = node?.nodeType === 1 ? node : node?.parentElement;
+    const card = el?.closest?.("[data-crs-qcard]");
+    return card ? card.dataset.crsQcard + ":" + card.dataset.crsQi : null;
+  };
+  const cardShown = (key) => {
+    const at = key ? key.lastIndexOf(":") : -1;
+    if (at < 0) return false;
+    const card = document.querySelector(`[data-crs-qcard="${CSS.escape(key.slice(0, at))}"][data-crs-qi="${CSS.escape(key.slice(at + 1))}"]`);
+    return !!card && card.getClientRects().length > 0;
+  };
+  const watching = () => !!memberId() && !!view()?.classList.contains("on");
+  function workingOn() {
+    if (!watching()) return null;
+    if (state.activeQ && !state.results.has(state.activeQ) && cardShown(state.activeQ)) return state.activeQ;
+    for (const card of document.querySelectorAll("[data-crs-qcard]")) {
+      const key = card.dataset.crsQcard + ":" + card.dataset.crsQi, r = card.getBoundingClientRect();
+      if (!state.results.has(key) && r.height > 0 && r.bottom > 0 && r.top < innerHeight) return key;
+    }
+    return null;
+  }
+  const look = { key: null, t: 0, w: innerWidth, ow: outerWidth, dpr: devicePixelRatio, rs: 0 };
+  const lookBase = () => Object.assign(look, { w: innerWidth, ow: outerWidth, dpr: devicePixelRatio });
+  function lookLeave(kind) {
+    if (look.key) return;
+    const key = workingOn();
+    if (!key) return;
+    look.key = key; look.t = performance.now();
+    sigBump(key, kind);
+  }
+  function lookBack() {
+    if (!look.key) return;
+    sigBump(look.key, "outms", Math.round(performance.now() - look.t));
+    look.key = null;
+  }
+  document.addEventListener("visibilitychange", () => (document.hidden ? lookLeave("away") : lookBack()));
+  // A tab switch also blurs the window, so wait to see whether the page was hidden. Focus moving into an iframe on
+  // the page (a code sandbox) blurs the window too, but the page still has focus then.
+  window.addEventListener("blur", () => setTimeout(() => {
+    if (!document.hidden && !document.hasFocus() && document.activeElement?.tagName !== "IFRAME") lookLeave("blur");
+  }, 250));
+  window.addEventListener("focus", () => { if (!document.hidden) lookBack(); });
+  // A side panel narrows the page but not the window; zoom changes devicePixelRatio, rotation the window.
+  window.addEventListener("resize", () => {
+    clearTimeout(look.rs);
+    look.rs = setTimeout(() => {
+      look.rs = 0;
+      const w = innerWidth, ow = outerWidth, dpr = devicePixelRatio;
+      if (!document.hidden && w < look.w * 0.85 && Math.abs(ow - look.ow) < 8 && dpr === look.dpr) {
+        const key = workingOn();
+        if (key) sigBump(key, "panel");
+      }
+      lookBase();
+    }, 250);
+  });
+  const SHOT_KEYS = /^(?:PrintScreen|LaunchApplication1)$/;
+  const shotKey = (e) => e.key === "PrintScreen" || (e.metaKey && e.shiftKey && /^(?:Digit[345]|KeyS)$/.test(e.code)) || (e.ctrlKey && SHOT_KEYS.test(e.key));
+  let shotAt = 0;
+  for (const type of ["keydown", "keyup"]) document.addEventListener(type, (e) => {
+    // Windows only reports Print Screen on key up; count a press once.
+    if (!shotKey(e) || performance.now() - shotAt < 1000) return;
+    shotAt = performance.now();
+    const key = workingOn();
+    if (key) sigBump(key, "shot");
+  }, true);
+  const lockedCard = (target) => !target?.closest?.("input, textarea, math-field") && cardKeyOf(target);
+  document.addEventListener("contextmenu", (e) => {
+    const key = lockedCard(e.target);
+    if (!key) return;
+    e.preventDefault();
+    if (watching()) sigBump(key, "ctx");
+  });
+  for (const type of ["copy", "cut"]) document.addEventListener(type, (e) => {
+    const sel = document.getSelection();
+    const key = (sel && !sel.isCollapsed && (lockedCard(sel.anchorNode?.parentElement) || lockedCard(sel.focusNode?.parentElement))) || lockedCard(e.target);
+    if (!key) return;
+    e.preventDefault();
+    if (watching()) sigBump(key, "copy");
+  });
+  document.addEventListener("dragstart", (e) => { if (lockedCard(e.target)) e.preventDefault(); });
+
+  async function answerQuestion(c, blockId, qi, answer, el, ev) {
     const key = blockId + ":" + qi;
     if (state.busy.has(key) || state.results.has(key)) return;
     const q = questionsOf((c.blocks || []).find((x) => x.id === blockId))[Number(qi)] || {};
@@ -151,14 +251,15 @@
     render(view());
     let r = null;
     try {
-      r = await window.PCCourses.answer(c.id, blockId, Number(qi), answer);
+      const shown = state.shown.has(key) ? Date.now() - state.shown.get(key) : null;
+      r = await window.PCCourses.answer(c.id, blockId, Number(qi), answer, { sig: sigFor(key, ev), shown });
     } catch (e) {
       if (q.mode === "math") state.mathErr.set(key, e.message || "Couldn't check that answer.");
       else ui().toast(e.message || "Couldn't check that answer.", true);
     }
     state.busy.delete(key);
     if (r) {
-      state.drafts.delete(key);
+      state.drafts.delete(key); state.sig.delete(key); state.shown.delete(key);
       state.results.set(key, { answer, correct: !!r.correct, key: r.key, exp: r.exp || "", level: r.level, from: r.level_from });
       if (r.graded) state.progress.set(c.id, { ...progressOf(c), [key]: { level: r.level, due: r.due, miss: !r.correct } });
     }
@@ -178,13 +279,13 @@
       try { mf?.executeCommand("moveToMathfieldEnd"); } catch (e) {}
     }
   }
-  function checkMath(c, blockId, qi, value, el) {
+  function checkMath(c, blockId, qi, value, el, ev) {
     value = String(value || "").trim();
     if (!value) {
       document.querySelector(`math-field[data-crs-math="${blockId}"][data-crs-qi="${qi}"]`)?.focus();
       return;
     }
-    answerQuestion(c, blockId, qi, value, el);
+    answerQuestion(c, blockId, qi, value, el, ev);
   }
   let grid = null;
 
@@ -928,8 +1029,19 @@
 
   /* Answer controls on question cards: topic pages and review sessions share them. */
   function wireAnswers(c) {
-    document.querySelectorAll("[data-crs-answer]").forEach((b) => b.addEventListener("click", () =>
-      answerQuestion(c, b.dataset.crsAnswer, b.dataset.crsQi, Number(b.dataset.crsOpt), b)));
+    document.querySelectorAll("[data-crs-answer]").forEach((b) => b.addEventListener("click", (e) =>
+      answerQuestion(c, b.dataset.crsAnswer, b.dataset.crsQi, Number(b.dataset.crsOpt), b, e)));
+    /* How each answer was given (pointer moves, keys) goes along with it, and when its question appeared. */
+    document.querySelectorAll("[data-crs-qcard]").forEach((card) => {
+      const key = card.dataset.crsQcard + ":" + card.dataset.crsQi;
+      if (!state.results.has(key) && !state.shown.has(key)) state.shown.set(key, Date.now());
+      const bump = (f) => { state.activeQ = key; sigBump(key, f); };
+      card.addEventListener("pointermove", () => bump("moves"), { passive: true });
+      card.addEventListener("pointerdown", () => bump("moves"), { passive: true });   // a phone tap has no move
+      card.addEventListener("keydown", () => bump("keys"));
+      card.addEventListener("focusin", () => { state.activeQ = key; });
+    });
+    if (!look.key && !look.rs) lookBase();
     document.querySelectorAll("[data-crs-retry]").forEach((b) => b.addEventListener("click", () => {
       state.results.delete(b.dataset.crsRetry);
       render(view());
@@ -941,16 +1053,16 @@
     });
     document.querySelectorAll("[data-crs-check]").forEach((btn) => {
       const id = btn.dataset.crsCheck, qi = btn.dataset.crsQi;
-      const submit = () => {
+      const submit = (e) => {
         const input = document.querySelector(`[data-crs-typed="${id}"][data-crs-qi="${qi}"]`);
         const value = (input?.value || "").trim();
         if (!value) return input?.focus();
-        answerQuestion(c, id, qi, value, btn);
+        answerQuestion(c, id, qi, value, btn, e);
       };
       btn.addEventListener("click", submit);
       const input = document.querySelector(`[data-crs-typed="${id}"][data-crs-qi="${qi}"]`);
       input?.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") { e.preventDefault(); submit(); }
+        if (e.key === "Enter") { e.preventDefault(); submit(e); }
       });
     });
     /* Math answers are graded by static/server/math.js. An unfinished or
@@ -962,13 +1074,13 @@
         if (state.mathErr.delete(key)) mf.closest(".body")?.querySelector(".crs-math-err")?.remove();
       });
       mf.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); checkMath(c, id, qi, mf.value, mf); }
+        if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); checkMath(c, id, qi, mf.value, mf, e); }
       }, true);
     });
-    document.querySelectorAll("[data-crs-mcheck]").forEach((btn) => btn.addEventListener("click", () => {
+    document.querySelectorAll("[data-crs-mcheck]").forEach((btn) => btn.addEventListener("click", (e) => {
       const id = btn.dataset.crsMcheck, qi = btn.dataset.crsQi;
       const mf = document.querySelector(`math-field[data-crs-math="${id}"][data-crs-qi="${qi}"]`);
-      checkMath(c, id, qi, mf ? mf.value : state.drafts.get(id + ":" + qi) || "", btn);
+      checkMath(c, id, qi, mf ? mf.value : state.drafts.get(id + ":" + qi) || "", btn, e);
     }));
   }
 

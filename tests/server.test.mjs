@@ -13,7 +13,7 @@ const kept = new Map();
 globalThis.localStorage = { getItem: (k) => (kept.has(k) ? kept.get(k) : null), setItem: (k, v) => kept.set(k, String(v)), removeItem: (k) => kept.delete(k) };
 globalThis.PCS_ROOT = root;
 globalThis.fetch = async (path) => ({ ok: true, json: async () => JSON.parse(readFileSync(String(path), "utf8")) });
-for (const f of ["math", "fsrs", "server"]) (0, eval)(readFileSync(`${root}static/server/${f}.js`, "utf8"));
+for (const f of ["math", "fsrs", "cheat", "server"]) (0, eval)(readFileSync(`${root}static/server/${f}.js`, "utf8"));
 
 const call = async (method, path, body) => PCServer.handle(method, path, body);
 const ok = async (method, path, body) => { const r = await call(method, path, body); assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body; };
@@ -230,4 +230,24 @@ test("a backup brings everything back, and junk is refused", async () => {
   await refused(400, "POST", "/api/backup", { app: "other" });
   await refused(400, "POST", "/api/backup", { app: "practice-center", tables: { ledger: {} } });
   await fresh();
+});
+
+test("answers from an automated browser open a report for the day; normal ones don't; a takeback comes off once", async () => {
+  await fresh();
+  const id = "apcsa", qs = questionsOf(file(`courses/${id}.json`)).slice(0, 12);
+  const answer = (e, sig, shown) => ok("POST", `/api/courses/${id}/answer`, { block: e.block, qi: e.qi, answer: rightAnswer(e.q), sig, shown });
+  for (const e of qs.slice(0, 6)) { later(40); await answer(e, { trusted: true, moves: 4, keys: 2, vis: true, wd: false }, 25000); }
+  assert.equal(Object.keys(PCServer.club.reports()).length, 0, "a normal student isn't reported");
+  for (const e of qs.slice(6)) { later(3); await answer(e, { trusted: true, moves: 2, vis: true, wd: true }, 2000); }
+  const reps = Object.values(PCServer.club.reports());
+  assert.equal(reps.length, 1);
+  assert.ok(reps[0].score >= 60 && reps[0].checks.some((c) => c.id === "webdriver"));
+  assert.ok(reps[0].tl.length >= 6 && Array.isArray(reps[0].tl[0]));
+  const days = PCServer.club.courseDays(0);
+  assert.equal(Object.keys(days).length, 1);
+  assert.ok(Object.values(days)[0] > 0, "course coins by club day");
+  const before = coins();
+  PCServer.club.takeback("r1", 50); PCServer.club.takeback("r1", 50);
+  assert.equal(coins(), before - 50, "taken once");
+  assert.equal(JSON.stringify(PCServer.club.courseDays(0)), JSON.stringify(days), "a takeback isn't course coins");
 });

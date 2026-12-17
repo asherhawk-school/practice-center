@@ -53,6 +53,7 @@ button,input,select{font:inherit;color:inherit}
 .label{font-family:var(--f-display);text-transform:uppercase;letter-spacing:.12em;font-size:12px;font-weight:600;color:var(--muted)}
 .wrap{max-width:1180px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 .tier-name{font:700 12px/1 var(--f-display);letter-spacing:.14em;text-transform:uppercase;color:color-mix(in srgb,var(--t) var(--tmix),var(--fg))}
+.bump{animation:bump .55s var(--spring)}
 .theme-anim :is(.tab,.chip,.row,.feed>div,.input,.pick,.near-item,.entry,.iconbtn){transition:none!important}
 .top{position:sticky;top:0;padding-top:env(safe-area-inset-top,0px);z-index:20;isolation:isolate; background: linear-gradient(180deg,color-mix(in srgb,var(--lg-sheen) 62%,transparent) 0%,transparent 22%), linear-gradient(180deg,color-mix(in srgb,var(--panel) 58%,transparent),color-mix(in srgb,var(--panel) 42%,transparent)); backdrop-filter:blur(var(--lg-blur)) saturate(var(--lg-sat)); -webkit-backdrop-filter:blur(var(--lg-blur)) saturate(var(--lg-sat)); box-shadow: inset 0 1px 0 var(--lg-rim), inset 2px 0 0 color-mix(in srgb,var(--prism-c) 72%,transparent), inset -2px 0 0 color-mix(in srgb,var(--prism-m) 64%,transparent), inset 0 -2px 0 color-mix(in srgb,var(--prism-y) 56%,transparent), inset 5px 0 14px -8px color-mix(in srgb,var(--prism-c) 95%,transparent), inset -5px 0 14px -8px color-mix(in srgb,var(--prism-m) 85%,transparent), inset 0 -5px 11px -8px color-mix(in srgb,var(--prism-y) 68%,transparent), inset 0 -10px 18px -14px var(--lg-shadow), 0 18px 40px -28px var(--lg-shadow); border-radius:0 0 24px 24px; animation:dropIn .8s var(--soft) both}
 .top::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0; background: linear-gradient(112deg,transparent 6%,var(--lg-sheen) 17%,transparent 33%,transparent 64%,color-mix(in srgb,var(--lg-sheen) 55%,transparent) 79%,transparent 93%); opacity:.55}
@@ -319,6 +320,7 @@ main{padding-block:28px 72px;transform-origin:50% 0;transition:scale .6s var(--s
 @keyframes ringIn{from{stroke-dashoffset:100.5}}
 @keyframes floatUp{0%{opacity:0;translate:0 8px;scale:.7}18%{opacity:1;translate:0 0;scale:1.2}100%{opacity:0;translate:0 -56px;scale:1}}
 @keyframes shake{20%{translate:-4px 0}40%{translate:4px 0}60%{translate:-3px 0}80%{translate:2px 0}}
+@keyframes bump{0%{scale:1}35%{scale:1.2}100%{scale:1}}
 @keyframes toastIn{from{opacity:0;translate:0 24px;scale:.85}to{opacity:1;translate:0 0;scale:1}}
 @keyframes toastOut{to{opacity:0;translate:0 12px;scale:.9;filter:blur(4px)}}
 @keyframes drain{from{transform:scaleX(1)}to{transform:scaleX(0)}}
@@ -558,6 +560,7 @@ h1,h2,h3,.home-title,.panel-h h2,.brand h1{text-transform:none!important;letter-
 .home-mission .mission li{display:flex;gap:10px;align-items:flex-start;font-size:14.5px;line-height:1.45;color:var(--muted)}
 .mission svg{width:16px;height:16px;flex:none;margin-top:2px;color:var(--accent)}
 .sign{display:flex;flex-direction:column;gap:2px;margin:22px 0 0}
+.sign .sig{font-family:var(--f-serif);font-style:italic;font-size:22px;line-height:1.1;color:var(--fg)}
 .sign span:last-child{font-size:13px;color:var(--muted)}
 .brand h1{font-weight:600;font-size:18px}
 .brand small{font-size:12px}
@@ -710,6 +713,7 @@ main{transition:none!important}
 .bar i{transition-duration:.55s!important}
 .ring .fg{transition-duration:.6s!important}
 .tab-ink{transition-duration:.2s!important}
+.bump{animation-duration:.27s!important}
 .ru .badge{animation-duration:.42s!important}
 .ru h2,.ru p{animation:none!important}
 .float{animation-duration:.75s!important}
@@ -794,10 +798,32 @@ main{transition:none!important}
 .ad-log div span{font-size:12px;color:var(--muted)}
 .ad-log .empty{display:block;color:var(--muted)}
 .ad-members{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
-.ad-mrow{display:grid;grid-template-columns:minmax(0,1fr) 64px auto auto auto;gap:10px;align-items:center}
+.ad-mrow{display:grid;grid-template-columns:minmax(0,1fr) 64px auto auto auto auto;gap:10px;align-items:center}
 .ad-mrow .num{text-align:right;color:var(--muted)}
 .ad-mrow label{display:flex;align-items:center;gap:5px;font-size:13px;white-space:nowrap}
 .ad-add{margin-top:16px}
+/* Standings: claiming your name, and your own row */
+.sd-claim{display:flex;align-items:center;justify-content:space-between;gap:12px 16px;flex-wrap:wrap;padding:14px 18px;margin-bottom:14px}
+.sd-claim p{margin:0;color:var(--muted)}
+.sd-claim p b{color:var(--fg)}
+#sdClaim{display:block}
+#sdClaim .ac-row{margin-top:10px}
+#sdClaim .ac-err{margin:0 0 6px!important}
+#sdCode{letter-spacing:.12em}
+.board .row.me{background:color-mix(in srgb,var(--accent) 9%,transparent)!important}
+.sd-you{font:700 10px/1 var(--f-display);letter-spacing:.06em;text-transform:uppercase;color:var(--accent-text);background:color-mix(in srgb,var(--accent) 16%,transparent);padding:3px 6px;border-radius:6px;margin-left:4px;vertical-align:2px}
+/* Admin: claim requests and cheat reports */
+.ad-claims .d{font-size:14px;letter-spacing:.12em;color:var(--fg)}
+.ad-reps{display:flex;flex-direction:column;gap:12px}
+.ad-rep{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.ad-reph{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.ad-reph span{color:var(--muted);font-size:13px}
+.ad-checks{list-style:none;margin:0 0 8px;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.ad-checks li{display:flex;gap:6px;font-size:12.5px;padding:4px 8px;border-radius:8px;background:var(--bg-2)}
+.ad-checks span{color:var(--bad);font-weight:700}
+.ac-card .ad-tl{margin:0 0 10px;font-size:13px}
+.ad-tl b{color:var(--fg)}
+.ad-rep .input{max-width:140px}
 @media (max-width:640px){
   #adAward .fields{grid-template-columns:1fr}
   #tabs .tab[data-tab="standings"]{--ico:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='9' cy='8' r='3.5'/><path d='M2.5 20a6.5 6.5 0 0 1 13 0'/><path d='M16 4.6a3.5 3.5 0 0 1 0 6.8'/><path d='M18 14a6.5 6.5 0 0 1 3.5 6'/></svg>")}
@@ -805,7 +831,10 @@ main{transition:none!important}
   .ad-log li .btn{grid-row:2}
   .ad-log li .btn[data-ad="edit"]{grid-column:2;justify-self:start}
   .ad-log li .btn[data-ad="del"]{grid-column:2;justify-self:end}
+  .ad-log li .btn[data-ad="approve"]{grid-column:2;justify-self:start}
+  .ad-log li .btn[data-ad="decline"]{grid-column:2;justify-self:end}
   .ad-mrow{grid-template-columns:minmax(0,1fr) auto;row-gap:6px}
   .ad-mrow .num{display:none}
   .ad-mrow .input{grid-column:1/-1}
+  .ad-mrow .btn[data-ad="unlink"]{justify-self:start}
 }

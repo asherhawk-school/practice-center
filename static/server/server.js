@@ -19,6 +19,7 @@
     cards: {}, attempts: [], days: {}, off: {}, ledger: [], earned: {}, ach: {}, claims: {}, exams: {}, study: { now: null, log: [] },
     lane: { owned: {}, layout: null, look: null }, me: { name: "", since: 0 }, combo: { n: 0, at: 0 },
     stamps: {}, who: {},   // when "off", "lane" and "me" last changed here; this player's online identity (online.js)
+    club: {}, cheat: {},   // the key that claims a name on Standings (club.js); a day's cheat report, sent only to the admin
   };
   const TABLES = Object.keys(EMPTY);
   const cache = {};
@@ -221,7 +222,8 @@
         syncCards(c, now);
       }
     }
-    const log = table("attempts");
+    const log = table("attempts"), prev = log.length ? log[log.length - 1].at : null;
+    watch(e, body, g.correct, graded, now, prev);
     log.push({ c: cid, k: e.key, a: g.answer, ok: g.correct ? 1 : 0, g: graded ? 1 : 0, at: now });
     if (log.length > 400 && log[0].at < now - 45 * 86400) log.splice(0, log.findIndex((a) => a.at >= now - 40 * 86400));
     save("attempts");
@@ -234,6 +236,53 @@
     return { practice: !graded, graded, level, level_from: from, due, coins, elo: 0, streak,
              correct: g.correct, exp: String(e.q.exp || ""), key: keyText(e.q) };
   }
+
+  /* ----- the anti-cheat, as on the original site (cheat.js scores it). Each answer joins a window of recent ones with how
+     it was given; when the score reaches the threshold, the day gets a report that club.js sends to the admin only.
+     Nothing here is ever shown to the member. */
+  const win = [], SIGS = ["trusted", "moves", "keys", "vis", "wd", "away", "blur", "outms", "panel", "ctx", "copy", "shot"];
+  const clubDay = (now) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date(now * 1000));
+  /** Other accounts that answered questions on this browser in the last 7 days. */
+  function othersHere(now) {
+    let user = "", seen = {};
+    try { user = JSON.parse(localStorage.getItem("pcs.account") || "null")?.user || ""; seen = JSON.parse(localStorage.getItem("pc.devseen") || "{}") || {}; } catch (e) { return 0; }
+    if (!user) return 0;
+    seen[hash("u:" + user)] = now;
+    seen = Object.fromEntries(Object.entries(seen).filter(([, t]) => now - num(t) < 7 * 86400));
+    try { localStorage.setItem("pc.devseen", JSON.stringify(seen)); } catch (e) {}
+    return Object.keys(seen).length - 1;
+  }
+  function watch(e, body, correct, graded, now, prev) {
+    const C = G.PCCheat; if (!C) return;
+    const sig = body.sig && typeof body.sig === "object" ? body.sig : {};
+    const shown = Number.isFinite(body.shown) && body.shown >= 0 ? body.shown : null, gap = prev != null ? (now - prev) * 1000 : null;
+    const ms = shown == null ? gap : gap == null ? shown : Math.min(shown, gap);
+    const chars = String(e.q.q || "").length + Math.floor((e.q.mode || "mc") === "mc" ? (e.q.options || []).reduce((n, o) => n + String(o).length, 0) / 2 : 0);
+    const a = { at: now, qkey: e.key, ms: ms == null ? null : Math.round(ms), correct: !!correct, graded: !!graded, chars };
+    for (const k of SIGS) if (k in sig) a[k] = typeof sig[k] === "boolean" ? sig[k] : num(sig[k]);
+    win.push(a); C.trim(win, now);
+    const out = C.evaluate(win, othersHere(now));
+    if (out.score < C.THRESHOLD) return;
+    const day = clubDay(now), r = table("cheat")[day];
+    const tl = win.slice(-C.WINDOW_SIZE).map((x) => [Math.round(x.at), x.ms, x.correct ? 1 : 0, x.graded ? 1 : 0, SIGS.filter((k) => k !== "trusted" && k !== "vis" && x[k]).join(" ") + (x.trusted === true ? "" : " untrusted") + (x.vis === false ? " hidden" : "")]);
+    table("cheat")[day] = { day, opened: r ? r.opened : now, updated: now, score: Math.max(out.score, r ? r.score : 0), checks: C.mergeChecks(r?.checks, out.checks), tl };
+    const days = Object.keys(table("cheat")).sort();
+    for (const d of days.slice(0, Math.max(0, days.length - 60))) delete table("cheat")[d];   // two months is plenty
+    save("cheat");
+  }
+  /* What club.js needs: the claim key, course coins per club day, the day reports, and the admin's takebacks. */
+  const club = {
+    key(made) { if (made) { table("club").key = made; table("club").at = clock(); save("club"); } return table("club").key || null; },
+    courseDays(since) {
+      const out = {};
+      for (const r of table("ledger")) if (r.kind === "course" && r.delta > 0 && r.at >= since) { const d = clubDay(r.at); out[d] = (out[d] || 0) + r.delta; }
+      return out;
+    },
+    reports: () => structuredClone(table("cheat")),
+    /** An admin takeback: coins come off once, even if two devices see it. */
+    takeback(id, coins) { return Number.isFinite(coins) && coins > 0 ? pay(`cheat:${id}`, -Math.round(coins), "cheat", id, clock()) : 0; },
+    clubDay,
+  };
 
   /* ----- Review */
   const POOL_MIN = 3;
@@ -844,6 +893,9 @@
       lane: { ...newer("lane"), owned: maps(a.lane?.owned, b.lane?.owned, (x, y) => Math.max(x, y)) },
       me: newer("me"), combo: pickBy((r) => num(r?.at))(a.combo || EMPTY.combo, b.combo || EMPTY.combo),
       stamps: maps(a.stamps, b.stamps, (x, y) => Math.max(x, y)), who: !a.who?.id ? b.who || {} : !b.who?.id ? a.who : oldest(a.who, b.who),
+      club: !a.club?.key ? b.club || {} : !b.club?.key ? a.club : oldest(a.club, b.club),
+      cheat: maps(a.cheat, b.cheat, (x, y) => ({ ...pickBy((r) => num(r?.updated))(x, y), opened: Math.min(num(x.opened), num(y.opened)), score: Math.max(num(x.score), num(y.score)),
+        checks: [...new Map([...(x.checks || []), ...(y.checks || [])].sort((p, q) => num(p.points) - num(q.points)).map((c) => [c.id, c])).values()] })),
     };
   }
   /** Everything that travels with an account. A study session in progress stays on its own device. */
@@ -924,5 +976,5 @@
     if (!hit[2].length) return Promise.resolve(run());
     return Promise.all(hit[2].map((n) => need[n]())).then(run, wrong);
   }
-  G.PCServer = { handle, ROOT, balance, me, sync: { merge, text, snapshot, adopt, identity, check: (t) => TABLES.every((k) => !(k in t) || Array.isArray(t[k]) === Array.isArray(EMPTY[k])) } };
+  G.PCServer = { handle, ROOT, balance, me, club, sync: { merge, text, snapshot, adopt, identity, check: (t) => TABLES.every((k) => !(k in t) || Array.isArray(t[k]) === Array.isArray(EMPTY[k])) } };
 })();
